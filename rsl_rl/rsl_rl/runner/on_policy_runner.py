@@ -54,14 +54,16 @@ class OnPolicyRunner:
         self.env = env
         obs_dict = self.env.get_observations()
         obs = obs_dict["policy"]
+        obs_history = obs_dict["obsHistory"].flatten(start_dim=1)
         self.num_obs = obs.shape[1]
+        self.num_obs_history = obs_history.shape[1]
         self.obs_history_len = self.alg_cfg.pop("obs_history_len")
         assert "commands" in obs_dict, f"Commands not found in observations"
         self.num_commands = obs_dict["commands"].shape[1]
         assert "critic" in obs_dict, f"Critic observations not found in observations"
         num_critic_obs = obs_dict["critic"].shape[1] + self.num_commands
         privileged_input_size = num_critic_obs
-        self.ecd_cfg["num_input_dim"] = self.obs_history_len * self.num_obs
+        self.ecd_cfg["num_input_dim"] = self.num_obs_history
 
         encoder = eval("MLP_Encoder")(
             **self.ecd_cfg,
@@ -95,7 +97,7 @@ class OnPolicyRunner:
             self.num_steps_per_env,
             [self.num_obs],
             [num_critic_obs],
-            [self.obs_history_len * self.num_obs],
+            [self.num_obs_history],
             [self.num_commands],
             [self.env.num_actions],
         )
@@ -369,26 +371,35 @@ class OnPolicyRunner:
 
     def load(self, path, load_optimizer=False):
         loaded_dict = torch.load(path)
-        
-        # Check for size mismatch in actor_critic and load selectively
-        model_state_dict = self.alg.actor_critic.state_dict()
-        checkpoint_state_dict = loaded_dict["model_state_dict"]
-        
-        filtered_state_dict = {}
-        for k, v in checkpoint_state_dict.items():
-            if k in model_state_dict:
-                if v.shape == model_state_dict[k].shape:
-                    filtered_state_dict[k] = v
+
+        def filter_matching_state_dict(module, checkpoint_state_dict, module_name):
+            model_state_dict = module.state_dict()
+            filtered_state_dict = {}
+            for k, v in checkpoint_state_dict.items():
+                if k in model_state_dict:
+                    if v.shape == model_state_dict[k].shape:
+                        filtered_state_dict[k] = v
+                    else:
+                        print(
+                            f"[Warning] Size mismatch for {module_name} key '{k}': "
+                            f"checkpoint shape {v.shape}, model shape {model_state_dict[k].shape}. Skipping this key."
+                        )
                 else:
-                    print(f"[Warning] Size mismatch for key '{k}': checkpoint shape {v.shape}, model shape {model_state_dict[k].shape}. Skipping this key.")
-            else:
-                print(f"[Warning] Key '{k}' not found in model. Skipping.")
-        
+                    print(f"[Warning] Key '{k}' not found in {module_name}. Skipping.")
+            return filtered_state_dict
+
+        # Check for size mismatch in actor_critic and load selectively
+        checkpoint_state_dict = loaded_dict["model_state_dict"]
+        filtered_state_dict = filter_matching_state_dict(self.alg.actor_critic, checkpoint_state_dict, "actor_critic")
         self.alg.actor_critic.load_state_dict(filtered_state_dict, strict=False)
         
-        # Load encoder if it exists in checkpoint
+        # Load encoder selectively if it exists in checkpoint. Observation-history input
+        # dimensions can change when action/observation joints are added.
         if "encoder_state_dict" in loaded_dict:
-            self.alg.encoder.load_state_dict(loaded_dict["encoder_state_dict"])
+            filtered_encoder_state_dict = filter_matching_state_dict(
+                self.alg.encoder, loaded_dict["encoder_state_dict"], "encoder"
+            )
+            self.alg.encoder.load_state_dict(filtered_encoder_state_dict, strict=False)
             
         if load_optimizer and "optimizer_state_dict" in loaded_dict:
             try:

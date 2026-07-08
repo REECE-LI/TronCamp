@@ -1,7 +1,12 @@
+from isaaclab.managers import ObservationTermCfg as ObsTerm
+from isaaclab.managers import RewardTermCfg as RewTerm
 from isaaclab.managers import SceneEntityCfg
+from isaaclab.sensors import RayCasterCfg, patterns
 from isaaclab.utils import configclass
+from isaaclab.utils.noise import AdditiveGaussianNoiseCfg as GaussianNoise
 
 from bipedal_locomotion.assets.config.solefoot_yg_tron2a_cfg import SOLEFOOT_YG_TRON2A_CFG
+from bipedal_locomotion.tasks.locomotion import mdp
 from bipedal_locomotion.tasks.locomotion.robots.limx_solefoot_tron2a_env_cfg import (
     SF_TRON2A_BaseEnvCfg,
     SF_TRON2A_BaseEnvCfg_PLAY,
@@ -22,7 +27,7 @@ SFYG_LEG_TORSO_LINKS = [
     "ankle_pitch_[LR]_Link",
 ]
 
-# 腿 + 躯干 关节白名单（SFYG）。与 joint_order_name 一致即可，排除机械臂关节。
+# 腿 + 躯干 关节白名单（SFYG）。用于只想作用到腿部的 reset / randomization。
 SFYG_LEG_JOINTS = [
     "proximal_pitch_[LR]_Joint",
     "proximal_roll_[LR]_Joint",
@@ -30,6 +35,138 @@ SFYG_LEG_JOINTS = [
     "knee_[LR]_Joint",
     "ankle_pitch_[LR]_Joint",
 ]
+
+# Policy 控制关节顺序：先保持原 10 维腿部顺序，再追加 6 维机械臂。
+SFYG_LEG_POLICY_JOINTS = [
+    "proximal_pitch_L_Joint", "proximal_roll_L_Joint", "proximal_yaw_L_Joint", "knee_L_Joint", "ankle_pitch_L_Joint",
+    "proximal_pitch_R_Joint", "proximal_roll_R_Joint", "proximal_yaw_R_Joint", "knee_R_Joint", "ankle_pitch_R_Joint",
+]
+
+SFYG_ARM_JOINTS = [
+    "arm1_Joint",
+    "arm2_Joint",
+    "arm3_Joint",
+    "arm4_Joint",
+    "arm5_Joint",
+    "arm6_Joint",
+]
+
+SFYG_ARM_LINKS = [
+    "arm_base_Link",
+    "arm[1-6]_Link",
+    "gripper_base_Link",
+    "gripper[12]_Link",
+]
+
+SFYG_CONTROLLED_JOINTS = SFYG_LEG_POLICY_JOINTS + SFYG_ARM_JOINTS
+SFYG_ACTION_SCALE = {joint_name: 0.25 for joint_name in SFYG_LEG_POLICY_JOINTS}
+SFYG_ACTION_SCALE.update({joint_name: 0.15 for joint_name in SFYG_ARM_JOINTS})
+SFYG_ARM_POWER_WEIGHT = {joint_name: 0.1 for joint_name in SFYG_ARM_JOINTS}
+
+# Downward-facing LiDAR height scan for terrain perception.
+SFYG_LIDAR_CHANNELS = 16
+SFYG_LIDAR_HORIZONTAL_RES = 10.0
+SFYG_LIDAR_VERTICAL_FOV = (-30.0, -5.0)
+SFYG_LIDAR_HORIZONTAL_FOV = (-180.0, 180.0)
+
+
+def _lidar_height_obs_term(enable_noise: bool):
+    params = {"sensor_cfg": SceneEntityCfg("height_scanner")}
+    if enable_noise:
+        return ObsTerm(
+            func=mdp.height_scan,
+            params=params,
+            noise=GaussianNoise(mean=0.0, std=0.01),
+            clip=(-2.0, 2.0),
+            scale=1.0,
+        )
+    return ObsTerm(
+        func=mdp.height_scan,
+        params=params,
+        clip=(-2.0, 2.0),
+        scale=1.0,
+    )
+
+
+def _enable_lidar_observations(self):
+    """Enable a compact LiDAR height scan for SFYG rough-terrain policies."""
+    self.scene.height_scanner = RayCasterCfg(
+        prim_path="{ENV_REGEX_NS}/Robot/base_Link",
+        ray_alignment="yaw",
+        offset=RayCasterCfg.OffsetCfg(pos=(0.18058, 0.0, 0.23876)),
+        pattern_cfg=patterns.LidarPatternCfg(
+            channels=SFYG_LIDAR_CHANNELS,
+            vertical_fov_range=SFYG_LIDAR_VERTICAL_FOV,
+            horizontal_fov_range=SFYG_LIDAR_HORIZONTAL_FOV,
+            horizontal_res=SFYG_LIDAR_HORIZONTAL_RES,
+        ),
+        max_distance=20.0,
+        debug_vis=False,
+        mesh_prim_paths=["/World/ground"],
+    )
+    self.observations.policy.heights = _lidar_height_obs_term(enable_noise=True)
+    self.observations.critic.heights = _lidar_height_obs_term(enable_noise=False)
+    self.scene.height_scanner.update_period = self.decimation * self.sim.dt
+
+
+def _set_joint_obs_terms_to_controlled_joints(self):
+    """Make policy/history/critic joint obs match the SFYG action joint order."""
+    for group_name in ("policy", "obsHistory", "critic"):
+        group = getattr(self.observations, group_name, None)
+        if group is None:
+            continue
+        for term_name in ("joint_pos", "joint_vel"):
+            term = getattr(group, term_name, None)
+            if term is None:
+                continue
+            term.params["asset_cfg"] = SceneEntityCfg(
+                "robot", joint_names=SFYG_CONTROLLED_JOINTS, preserve_order=True
+            )
+
+
+def _enable_arm_control(self):
+    """Expose the 6 arm joints to the policy while keeping the gripper locked."""
+    self.actions.joint_pos.joint_names = SFYG_CONTROLLED_JOINTS
+    self.actions.joint_pos.scale = SFYG_ACTION_SCALE
+    self.actions.joint_pos.preserve_order = True
+    _set_joint_obs_terms_to_controlled_joints(self)
+
+    if self.rewards.stand_still is not None:
+        self.rewards.stand_still.params["asset_cfg"] = SceneEntityCfg(
+            "robot", joint_names=SFYG_CONTROLLED_JOINTS, preserve_order=True
+        )
+    if self.rewards.dof_pos_limits is not None:
+        self.rewards.dof_pos_limits.params["asset_cfg"] = SceneEntityCfg(
+            "robot", joint_names=SFYG_CONTROLLED_JOINTS, preserve_order=True
+        )
+    if self.rewards.dof_vel_limits is not None:
+        self.rewards.dof_vel_limits.params["asset_cfg"] = SceneEntityCfg(
+            "robot", joint_names=SFYG_CONTROLLED_JOINTS, preserve_order=True
+        )
+    self.rewards.arm_deviation_l2 = RewTerm(
+        func=mdp.joint_deviation_from_default_l2,
+        weight=-0.05,
+        params={
+            "asset_cfg": SceneEntityCfg("robot", joint_names=SFYG_ARM_JOINTS, preserve_order=True),
+        },
+    )
+    self.rewards.arm_power_l1 = RewTerm(
+        func=mdp.weighted_joint_power_l1,
+        weight=-2.5e-7,
+        params={
+            "asset_cfg": SceneEntityCfg("robot", joint_names=SFYG_ARM_JOINTS, preserve_order=True),
+            "power_weight": SFYG_ARM_POWER_WEIGHT,
+        },
+    )
+    self.rewards.arm_body_com_damping = RewTerm(
+        func=mdp.projected_com_distance_velocity_l2,
+        weight=-0.1,
+        params={
+            "moving_body_cfg": SceneEntityCfg("robot", body_names=SFYG_ARM_LINKS),
+            "reference_body_cfg": SceneEntityCfg("robot", body_names=SFYG_LEG_TORSO_LINKS),
+            "projection_axis": 2,
+        },
+    )
 
 
 def _exclude_arm_from_events_and_rewards(self):
@@ -41,7 +178,7 @@ def _exclude_arm_from_events_and_rewards(self):
     if self.events.robot_physics_material is not None:
         self.events.robot_physics_material.params["asset_cfg"].body_names = SFYG_LEG_TORSO_LINKS
     # 2. actuator 增益随机化：原 joint_names='.*'，缩到腿部关节。
-    #    机械臂用 arm_lock，必须避免它的 PD 增益被扰动，否则锁位会失效。
+    #    机械臂现在由 policy 控制，训练初期仍避免随机增益把全身协调问题放大。
     if self.events.randomize_actuator_gains is not None:
         self.events.randomize_actuator_gains.params["asset_cfg"].joint_names = SFYG_LEG_JOINTS
     # 3. center of mass 随机化：基类未指定 body_names，默认匹配全 body；缩到腿+躯干。
@@ -51,8 +188,8 @@ def _exclude_arm_from_events_and_rewards(self):
     if self.rewards.stand_still is not None:
         self.rewards.stand_still.params["asset_cfg"].joint_names = SFYG_LEG_JOINTS
     # 5. reset_robot_joints：基类无 asset_cfg（默认全关节），
-    #    会给 gripper（限位 0~0.05 m）±0.5 m 偏移、给 arm 关节大偏移触发 arm_lock 暴力回拉。
-    #    注入 asset_cfg 缩到腿部关节，机械臂保持 default joint pos。
+    #    会给 gripper（限位 0~0.05 m）±0.5 m 偏移，也会让机械臂从大偏移起步。
+    #    注入 asset_cfg 缩到腿部关节，机械臂/夹爪 reset 时保持 default joint pos。
     if self.events.reset_robot_joints is not None:
         self.events.reset_robot_joints.params["asset_cfg"] = SceneEntityCfg("robot", joint_names=SFYG_LEG_JOINTS)
     # 6. dof_pos_limits / dof_vel_limits reward：原 joint_names='.*'，缩到腿部关节，
@@ -77,6 +214,7 @@ class SFYG_TRON2A_BaseEnvCfg(SF_TRON2A_BaseEnvCfg):
         super().__post_init__()
         self.scene.robot = SOLEFOOT_YG_TRON2A_CFG.replace(prim_path="{ENV_REGEX_NS}/Robot")
         _exclude_arm_from_events_and_rewards(self)
+        _enable_arm_control(self)
 
 
 @configclass
@@ -85,6 +223,7 @@ class SFYG_TRON2A_BaseEnvCfg_PLAY(SF_TRON2A_BaseEnvCfg_PLAY):
         super().__post_init__()
         self.scene.robot = SOLEFOOT_YG_TRON2A_CFG.replace(prim_path="{ENV_REGEX_NS}/Robot")
         _exclude_arm_from_events_and_rewards(self)
+        _enable_arm_control(self)
 
 
 ############################
@@ -98,6 +237,7 @@ class SFYG_TRON2A_BlindFlatEnvCfg(SF_TRON2A_BlindFlatEnvCfg):
         super().__post_init__()
         self.scene.robot = SOLEFOOT_YG_TRON2A_CFG.replace(prim_path="{ENV_REGEX_NS}/Robot")
         _exclude_arm_from_events_and_rewards(self)
+        _enable_arm_control(self)
 
 
 @configclass
@@ -106,6 +246,7 @@ class SFYG_TRON2A_BlindFlatEnvCfg_PLAY(SF_TRON2A_BlindFlatEnvCfg_PLAY):
         super().__post_init__()
         self.scene.robot = SOLEFOOT_YG_TRON2A_CFG.replace(prim_path="{ENV_REGEX_NS}/Robot")
         _exclude_arm_from_events_and_rewards(self)
+        _enable_arm_control(self)
 
 
 ############################
@@ -119,6 +260,8 @@ class SFYG_TRON2A_BlindRoughEnvCfg(SF_TRON2A_BlindRoughEnvCfg):
         super().__post_init__()
         self.scene.robot = SOLEFOOT_YG_TRON2A_CFG.replace(prim_path="{ENV_REGEX_NS}/Robot")
         _exclude_arm_from_events_and_rewards(self)
+        _enable_arm_control(self)
+        _enable_lidar_observations(self)
         # rough 地形下速度跟踪更难，权重相对 base (lin=1.0, ang=0.5) 提到 1.5×；
         # 转向单独再加一档（→ 1.5×base 之外再 ×1.5 ≈ base 2.25×），rough 上转向更难学。
         self.rewards.track_lin_vel_xy.weight = 1.5
@@ -143,6 +286,8 @@ class SFYG_TRON2A_BlindRoughEnvCfg_PLAY(SF_TRON2A_BlindRoughEnvCfg_PLAY):
         super().__post_init__()
         self.scene.robot = SOLEFOOT_YG_TRON2A_CFG.replace(prim_path="{ENV_REGEX_NS}/Robot")
         _exclude_arm_from_events_and_rewards(self)
+        _enable_arm_control(self)
+        _enable_lidar_observations(self)
         self.rewards.track_lin_vel_xy.weight = 1.5
         self.rewards.track_ang_vel_z.weight = 1.125
         self.commands.base_velocity.ranges.lin_vel_x = (-0.5, 1.0)

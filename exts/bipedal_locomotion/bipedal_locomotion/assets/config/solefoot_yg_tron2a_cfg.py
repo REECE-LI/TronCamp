@@ -94,10 +94,20 @@ SOLEFOOT_YG_TRON2A_CFG = ArticulationCfg(
             min_delay=0,  # physics time steps (5ms each)
             max_delay=4,  # physics time steps (5ms each)
         ),
-        # High-stiffness lock: arm/gripper held at init_state pose; not part of RL action space.
-        # stiffness >> leg (~160 Nm/rad) so小扰动被迅速拉回零位。
-        "arm_lock": ImplicitActuatorCfg(
-            joint_names_expr=["arm[1-6]_Joint", "gripper[12]_Joint"],
+        # Arm joints are available to RL policies in the SFYG env cfg. Keep their gains
+        # softer than the leg joints so arm motion does not dominate balance early in training.
+        "arms": ImplicitActuatorCfg(
+            joint_names_expr=["arm[1-6]_Joint"],
+            stiffness=80.0,
+            damping=8.0,
+            effort_limit=80.0,
+            velocity_limit=8.0,
+            friction=0.0,
+        ),
+        # Keep the gripper fixed at init_state; its stroke is too small for the locomotion
+        # position-action scale used by the legs and arm.
+        "gripper_lock": ImplicitActuatorCfg(
+            joint_names_expr=["gripper[12]_Joint"],
             stiffness=800.0,
             damping=40.0,
             effort_limit=200.0,

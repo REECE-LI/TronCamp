@@ -77,6 +77,45 @@ def joint_deviation_from_default_l2(
     return torch.sum(torch.square(joint_error), dim=1)
 
 
+def projected_com_distance_velocity_l2(
+    env: ManagerBasedRLEnv,
+    moving_body_cfg: SceneEntityCfg,
+    reference_body_cfg: SceneEntityCfg,
+    projection_axis: int = 2,
+    eps: float = 1.0e-6,
+) -> torch.Tensor:
+    """Penalize the rate of change of projected COM distance between two body groups.
+
+    With the default ``projection_axis=2``, the COMs are projected along world Z
+    onto the XY plane. The returned penalty is the squared velocity of that
+    projected distance, so it damps relative arm/body COM motion without
+    penalizing a static offset.
+    """
+    if moving_body_cfg.name != reference_body_cfg.name:
+        raise ValueError("moving_body_cfg and reference_body_cfg must refer to the same articulation.")
+    asset: Articulation = env.scene[moving_body_cfg.name]
+
+    masses = asset.root_physx_view.get_masses().to(asset.data.body_com_pos_w.device)
+
+    def mass_weighted_com(body_cfg: SceneEntityCfg) -> tuple[torch.Tensor, torch.Tensor]:
+        body_ids = body_cfg.body_ids if body_cfg.body_ids is not None else slice(None)
+        body_masses = masses[:, body_ids].unsqueeze(-1)
+        total_mass = torch.sum(body_masses, dim=1).clamp_min(eps)
+        com_pos = torch.sum(asset.data.body_com_pos_w[:, body_ids] * body_masses, dim=1) / total_mass
+        com_vel = torch.sum(asset.data.body_com_lin_vel_w[:, body_ids] * body_masses, dim=1) / total_mass
+        return com_pos, com_vel
+
+    moving_com_pos, moving_com_vel = mass_weighted_com(moving_body_cfg)
+    reference_com_pos, reference_com_vel = mass_weighted_com(reference_body_cfg)
+
+    projected_axes = [axis for axis in range(3) if axis != projection_axis]
+    rel_pos = moving_com_pos[:, projected_axes] - reference_com_pos[:, projected_axes]
+    rel_vel = moving_com_vel[:, projected_axes] - reference_com_vel[:, projected_axes]
+    projected_distance = torch.norm(rel_pos, dim=1).clamp_min(eps)
+    projected_distance_rate = torch.sum(rel_pos * rel_vel, dim=1) / projected_distance
+    return torch.square(projected_distance_rate)
+
+
 def no_fly(env: ManagerBasedRLEnv, sensor_cfg: SceneEntityCfg, threshold: float = 1.0) -> torch.Tensor:
     """Reward if only one foot is in contact with the ground."""
 
@@ -321,7 +360,10 @@ def stand_still_for_joints(
     env: ManagerBasedRLEnv, command_name: str, asset_cfg: SceneEntityCfg = SceneEntityCfg("robot")
 ) -> torch.Tensor:
     asset = env.scene[asset_cfg.name]
-    dof_error = torch.sum(torch.abs(asset.data.joint_pos - asset.data.default_joint_pos), dim=1)
+    joint_ids = getattr(asset_cfg, "joint_ids", None)
+    joint_pos = asset.data.joint_pos if joint_ids is None else asset.data.joint_pos[:, joint_ids]
+    default_joint_pos = asset.data.default_joint_pos if joint_ids is None else asset.data.default_joint_pos[:, joint_ids]
+    dof_error = torch.sum(torch.abs(joint_pos - default_joint_pos), dim=1)
 
     cmd = env.command_manager.get_command(command_name)
     mask = (torch.norm(cmd[:, :2], dim=1) < 0.05) & (torch.abs(cmd[:, 2]) < 0.05)

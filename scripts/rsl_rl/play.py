@@ -24,6 +24,7 @@ parser.add_argument("--num_envs", type=int, default=None, help="Number of enviro
 parser.add_argument("--task", type=str, default=None, help="Name of the task.")
 parser.add_argument("--seed", type=int, default=None, help="Seed used for the environment")
 parser.add_argument("--checkpoint_path", type=str, default=None, help="Relative path to checkpoint file.")
+parser.add_argument("--training_terrain", action="store_true", default=False, help="Use the TronCamp training terrain.")
 
 # append RSL-RL cli arguments
 cli_args.add_rsl_rl_args(parser)
@@ -56,6 +57,19 @@ import bipedal_locomotion  # noqa: F401
 from bipedal_locomotion.utils.wrappers.rsl_rl import RslRlPpoAlgorithmMlpCfg, export_mlp_as_onnx, export_policy_as_jit, export_encoder_as_jit
 
 
+def apply_training_terrain(env_cfg: ManagerBasedRLEnvCfg):
+    """Replace the task terrain with the randomized TronCamp training terrain."""
+    training_terrain_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../training_terrain"))
+    if training_terrain_dir not in sys.path:
+        sys.path.insert(0, training_terrain_dir)
+
+    from tron_camp_training_terrain import TRON2_SPAWN_Z, TRON_CAMP_TRAINING_TERRAIN_CFG
+
+    env_cfg.scene.terrain = TRON_CAMP_TRAINING_TERRAIN_CFG
+    env_cfg.scene.robot.init_state.pos = (0.0, 0.0, TRON2_SPAWN_Z)
+    print(f"[INFO] Using TronCamp training terrain from: {training_terrain_dir}")
+
+
 def main():
     """Play with RSL-RL agent."""
     # parse configuration
@@ -63,6 +77,8 @@ def main():
         task_name=args_cli.task, device=args_cli.device, num_envs=args_cli.num_envs
     )
     agent_cfg: RslRlPpoAlgorithmMlpCfg = cli_args.parse_rsl_rl_cfg(args_cli.task, args_cli)
+    if args_cli.training_terrain:
+        apply_training_terrain(env_cfg)
 
     env_cfg.seed = agent_cfg.seed
 

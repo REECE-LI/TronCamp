@@ -513,6 +513,7 @@ class SF_TRON2A_EnvCfg(ManagerBasedRLEnvCfg):
         self.sim.render_interval = 2 * self.decimation
         # simulation settings
         self.sim.dt = 0.005
+        self.sim.physx.gpu_max_rigid_patch_count = 10 * 2**15
         self.seed = 42
         # update sensor update periods
         if self.scene.height_scanner is not None:

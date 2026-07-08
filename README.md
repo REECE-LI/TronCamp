@@ -1,179 +1,97 @@
-# tron2_rl_lab
+# 选手资源包 —— TronCamp（TRON2）与 HumanoidCamp（Oli）
 
-基于 [Isaac Lab](https://isaac-sim.github.io/IsaacLab/) 的 LimX **TRON2A** 双足机器人强化学习训练栈，使用 PPO 训练 locomotion 策略。支持 SF / WF 两种基础形态（sole-foot / wheel-foot），以及带 6-DoF 机械臂 + 双指 gripper 的 SFYG / WFYG 形态（机械臂运行时锁死、不参与 RL）。
+**训练策略**、**构建 `solution.py`** 所需的一切，面向 TronCamp（TRON2）与 HumanoidCamp（Oli）两个
+基准。本目录是一个自包含的静态资源包；`manifest.json` 是供 Web 前端列出并链接这些资源的机器可读索引。
 
-## 仓库结构
+## 内容
 
-```
-.
-├── exts/bipedal_locomotion/   # Isaac Lab extension：env/asset/MDP/robot cfg
-├── rsl_rl/                    # 项目内 vendored 的 rsl_rl fork（PPO + on-policy runner）
-├── scripts/rsl_rl/            # 训练 / play 入口（train.py / play.py / cli_args.py）
-├── robot_description/         # git submodule — URDF/USD/STL 等机器人描述
-└── docs/superpowers/          # 设计文档 + 实施计划
-```
+| 路径 | 说明 |
+| --- | --- |
+| [`training_terrain/`](training_terrain/) | 随机化、宽阔开放的训练地形（覆盖评测的全部地形要素；布局随机，避免过拟合单一赛道）。`TRON_CAMP_TRAINING_TERRAIN_CFG` / `HUMANOID_CAMP_TRAINING_TERRAIN_CFG`。 |
+| [`solution_guide/`](solution_guide/) | `solution_build_guide.md`（obs/action 接口约定、传感器索引表、速度指令）、`solution_template.py`、`obs_schema.py`。 |
+| `manifest.json` | 全部资源 + 外部链接的索引（供 Web 前端使用）。 |
 
-## 环境要求
+## TRON2 开源仓库
 
-- Isaac Sim **4.5.0** + Isaac Lab，且 `isaaclab` / `isaaclab_tasks` / `isaaclab_rl` 可被 import
-- Python 3.10
-- GPU（推荐 ≥ 12 GB 显存，4096 envs 训练）
+| 仓库 | 用途 |
+| --- | --- |
+| [tron2_rl_lab](https://github.com/limx-tron2/tron2_rl_lab) | TRON2 强化学习训练框架 —— 在这里训练你的策略。 |
+| [TRON2_YG_LAB](https://github.com/limx-tron2/TRON2_YG_LAB) | TRON2 训练 Lab（YG 变体，含足式 `sfyg` 与轮足 `wfyg` 配置）。 |
+| [robot-description](https://github.com/limx-tron2/robot-description) | TRON2 机器人描述（URDF / 网格 / 配置）。 |
 
-## 安装
+## Oli 开源仓库
 
-```bash
-# 1. clone 仓库连同子模块
-git clone --recurse-submodules <repo-url> tron2_rl_lab
-cd tron2_rl_lab
-# 如果已 clone 但未拉子模块：
-git submodule update --init --recursive
+| 仓库 | 用途 |
+| --- | --- |
+| [humanoid-description](https://github.com/limxdynamics/humanoid-description) | Oli 人形（串联）机器人描述（URDF / 网格 / 配置）；评测即采用该串联模型。 |
+| [humanoid-rl-deploy-python](https://github.com/limxdynamics/humanoid-rl-deploy-python) | 官方部署代码与参考 policy；可按需借鉴（不保证可直接用于本赛题）。 |
 
-# 2. editable install extension 与 vendored rsl_rl
-pip install -e exts/bipedal_locomotion
-pip install -e rsl_rl
-```
+## 快速开始
 
-`robot_description` 子模块下的 USD 在训练 / play 启动时被直接加载，必须存在；否则 spawn 失败。
+1. **训练** —— 把训练地形接入你的环境（例如在 `tron2_rl_lab` 内）：
+   ```python
+   import sys; sys.path.insert(0, "participant_kit/training_terrain")
+   from tron_camp_training_terrain import TRON_CAMP_TRAINING_TERRAIN_CFG
+   env_cfg.scene.terrain = TRON_CAMP_TRAINING_TERRAIN_CFG   # 随机化、宽阔；但最终按固定的评测赛道评分
+   ```
+   Oli 人形请改用 `humanoid_camp_training_terrain.py`；机器人描述见上方「Oli 开源仓库」的
+   [humanoid-description](https://github.com/limxdynamics/humanoid-description)（串联模型）。训练时可
+   选用的相机 / 雷达内外参见下方 **「传感器参考（训练可选）」** 一节。
 
-## 训练
+2. **构建你的方案** —— 复制 `solution_guide/solution_template.py` → `solution.py`，实现
+   `predicts(obs, current_score)`。阅读 `solution_guide/solution_build_guide.md` 里的**索引表**
+   （TRON2：proprio `[6:9]` 是朝向终点的速度指令，`action_dim = (D-12)//3`；Oli：`[6:10]`，`(D-13)//3`）。
 
-任务 ID 均在 [exts/bipedal_locomotion/bipedal_locomotion/tasks/locomotion/robots/__init__.py](exts/bipedal_locomotion/bipedal_locomotion/tasks/locomotion/robots/__init__.py) 中注册。
+3. 用提交 CLI **提交**：你的 `--code-dir` 根目录必须有 `solution.py`，权重通过
+   `--ckpt-file policy.pt` 提交（运行时会放在 `solution.py` 旁边）。`--robot` 选择赛题 ——
+   `sfyg_tron2a` / `wfyg_tron2a` = TRON2 腿式 / 轮足，`oli` = 人形。详见
+   `solution_guide/solution_build_guide.md` §6。
 
-每种形态都有 **Flat**（纯平面）和 **Rough**（程序生成 rough 地形，含 flat / waves / boxes / random_rough 四类子地形，**不含楼梯**）两个变体。
+> 训练地形**刻意不是**评分赛道 —— 它随机化每一处布局，让你的策略学会泛化，而不是死记一条固定赛道。
 
-```bash
-# === Flat ===
-python scripts/rsl_rl/train.py --task Isaac-Limx-SF-TRON2A-Blind-Flat-v0   --num_envs 4096 --headless
-python scripts/rsl_rl/train.py --task Isaac-Limx-WF-TRON2A-Blind-Flat-v0   --num_envs 4096 --headless --max_iterations 5000
-python scripts/rsl_rl/train.py --task Isaac-Limx-SFYG-TRON2A-Blind-Flat-v0 --num_envs 4096 --headless
-python scripts/rsl_rl/train.py --task Isaac-Limx-WFYG-TRON2A-Blind-Flat-v0 --num_envs 4096 --headless
+## 传感器参考（训练可选）
 
-# === Rough（程序生成地形，无楼梯）===
-python scripts/rsl_rl/train.py --task Isaac-Limx-SF-TRON2A-Blind-Rough-v0   --num_envs 4096 --headless
-python scripts/rsl_rl/train.py --task Isaac-Limx-WF-TRON2A-Blind-Rough-v0   --num_envs 4096 --headless
-python scripts/rsl_rl/train.py --task Isaac-Limx-SFYG-TRON2A-Blind-Rough-v0 --num_envs 4096 --headless
-python scripts/rsl_rl/train.py --task Isaac-Limx-WFYG-TRON2A-Blind-Rough-v0 --num_envs 4096 --headless
-```
+评测按各 `--robot` 的 obs 契约提供传感器（TRON2：`proprio` + `extero` + `image`；Oli：`proprio` + `head_depth`），
+**是否使用、如何使用由你决定**（obs/图像 key、索引表见 `solution_guide/solution_build_guide.md`
+[§2](solution_guide/solution_build_guide.md)/§3）。下表给出评测同款仿真中各传感器的**内外参**，便于你在训练侧复现
+相同的传感器布局。数值取自评测仿真 cfg 与机器人 USD（外参对应
+[robot-description](https://github.com/limx-tron2/robot-description) /
+[humanoid-description](https://github.com/limxdynamics/humanoid-description) 里的传感器 link）。
 
-Rough 地形定义见 [cfg/SF_TRON2A/terrains_cfg.py](exts/bipedal_locomotion/bipedal_locomotion/tasks/locomotion/cfg/SF_TRON2A/terrains_cfg.py) / [cfg/WF_TRON2A/terrains_cfg.py](exts/bipedal_locomotion/bipedal_locomotion/tasks/locomotion/cfg/WF_TRON2A/terrains_cfg.py) 中的 `BLIND_ROUGH_TERRAINS_CFG`（10×16 网格、curriculum on、难度 0~1）。YG 变体复用 SF / WF 的 rough 地形，但仍按 [YG 变体设计](#yg-变体设计) 屏蔽 arm/gripper 的随机化与限位惩罚。
+> 约定：`base_link` 与 base IMU 同一原点，坐标轴 **x 前 / y 左 / z 上**；相机采用 ROS 光学约定（**+Z 为视线方向、+Y 向下**）；
+> 四元数按 `(w, x, y, z)` 给出。
 
-常用选项：
+### TRON2（TronCamp，评测默认套件）
 
-- `--checkpoint_path <path>` 从某 .pt 恢复（或在 cfg 中开 `resume=True` + `load_run` / `load_checkpoint`）
-- `--video --video_interval 24000 --video_length 400` 录像（自动启用 `--enable_cameras`）
-- `--max_iterations N` 覆盖 PPO cfg 中的最大迭代数
+**外参**（相对 `base_link` ≡ base IMU）：
 
-日志路径：`logs/rsl_rl/<experiment_name>/<timestamp>_<run_name>/`
+| 传感器 | obs key | 挂载 link | pos (x, y, z) m | 姿态 |
+| --- | --- | --- | --- | --- |
+| 前视 D435i RGB-D | `head_rgb` / `head_depth` | `base_imu` | (0.22033, 0.01750, 0.18592) | rpy = (0, 2.2689, 0) rad（绕 y 俯仰） |
+| 下视 D435i RGB-D | `down_rgb` / `down_depth` | `d435_Link` | (0.09680, 0.01759, −0.00409) | quat = (0.2079, 0, 0.9781, 0)（底盘下视，光轴朝下、前倾约 24°） |
+| Fairy96 LiDAR | `extero` | `base_imu` | (0.18058, 0, 0.23876) | 单位姿态 (0, 0, 0) |
 
-## Resume 续训
+**内参**：
 
-`agent_cfg.resume` 默认 `False`，**必须显式带 `--resume True`** 才会加载 checkpoint（[scripts/rsl_rl/train.py:130-139](scripts/rsl_rl/train.py#L130-L139)）。两种方式：
+- **前视 / 下视 D435i（RGB-D）**：针孔相机，`focal_length` **11.04 mm**、`horizontal_aperture` **20.955 mm**、
+  分辨率 **640×480**（W×H）、裁剪范围 **(0.1, 10.0) m**、HFOV ≈ 87°。`*_rgb` 为 uint8 `HWC`，`*_depth` 为 float32（米，`inf→0`）。
+- **Fairy96 LiDAR**：**96** 通道 × **360**（`horizontal_res` 1.0°），垂直 FOV **±16°**（32°）、水平 FOV **±180°**、
+  `max_distance` **30 m**、刷新 0.1 s。`extero` 是展平的高度扫描，长度 96×360 = **34560**，可 `reshape(96, 360)` 得逐环高度。
 
-### 方式 A：直接给 .pt 路径（推荐）
+> 仿真是真机的近似：Fairy96 水平分辨率下采样到 1.0°（真机 0.25°）、量程截到 30 m（真机 150 m）；D435i 保持 640×480
+> （VFOV ≈ 71° vs 真机 58°，为 4:3 与 16:9 之差）。前视外参在评测仿真中以 Isaac `convention="world"` 加载（含 −π/2 光学修正）；
+> 下视相机以 `d435_Link` 位姿 + ROS 约定挂载（0 偏移）。此外还保留末端手眼相机 `ee_rgb`/`ee_depth`（`gripper_base_Link`，通用针孔）。
 
-```bash
-python scripts/rsl_rl/train.py \
-    --task Isaac-Limx-SFYG-TRON2A-Blind-Rough-v0 \
-    --num_envs 4096 --headless \
-    --resume True \
-    --checkpoint_path logs/rsl_rl/<experiment_name>/<timestamp>_<run_name>/model_<iter>.pt
-```
+### Oli（HumanoidCamp）
 
-### 方式 B：按 run 名 + checkpoint 名查找
+**外参**：
 
-```bash
-python scripts/rsl_rl/train.py \
-    --task Isaac-Limx-SFYG-TRON2A-Blind-Rough-v0 \
-    --num_envs 4096 --headless \
-    --resume True \
-    --load_run 2026-06-01_12-34-56_sfyg_rough \
-    --checkpoint model_1500.pt
-```
+| 传感器 | obs key | 挂载 link | offset pos (x, y, z) m | offset 姿态 quat | 相对 base_link（默认站姿） |
+| --- | --- | --- | --- | --- | --- |
+| 头部 D435i 深度 | `head_depth` | `head_pitch_link` | (0.07453, 0.01750, 0.11500) | (0.3536, −0.6124, 0.6124, −0.3536)（ROS） | pos (0.0615, 0.0175, 0.702)，光轴前下俯视约 30° |
 
-`--load_run` / `--checkpoint` 支持正则（如 `--load_run ".*"`、`--checkpoint "model_.*\.pt"`），在 `logs/rsl_rl/<experiment_name>/` 下按字典序取最新匹配。
+**内参**：
 
-注意事项：
-
-1. **task ID 必须与原 run 一致**，否则 obs/action 维度对不上 load 会失败。只改奖励权重之类**不影响维度**的可以续跑。
-2. resume 会在 `logs/rsl_rl/<experiment_name>/` 下**新建一个 timestamp 子目录**写新 log，不覆盖原 run 文件。
-3. 想再训 N 个 iter：`--max_iterations` 是**上限不是增量**——原来训到 1500、想再训 1000，传 `--max_iterations 2500`。
-
-## Play / 部署预演
-
-用 `-Play-v0` 后缀的任务 ID。Play cfg 使用更少 env、关闭域随机化、简化地形。
-
-```bash
-# Flat
-python scripts/rsl_rl/play.py \
-    --task Isaac-Limx-SF-TRON2A-Blind-Flat-Play-v0 \
-    --num_envs 32 \
-    --checkpoint_path logs/rsl_rl/sf_tron_2a_flat/<run>/model_<iter>.pt
-
-# Rough
-python scripts/rsl_rl/play.py \
-    --task Isaac-Limx-SF-TRON2A-Blind-Rough-Play-v0 \
-    --num_envs 32 \
-    --checkpoint_path logs/rsl_rl/sf_tron_2a_flat/<run>/model_<iter>.pt
-```
-
-每个训练 task 都有同名的 `-Play-v0` 变体，SF/WF/SFYG/WFYG × Flat/Rough 共 8 个。
-
-## 机器人形态
-
-| 形态 | 末端 | 机械臂 | task id 前缀 |
-|---|---|---|---|
-| SF_TRON2A | sole foot (ankle pitch) | — | `Isaac-Limx-SF-TRON2A-...` |
-| WF_TRON2A | wheel | — | `Isaac-Limx-WF-TRON2A-...` |
-| SFYG_TRON2A | sole foot | 6-DoF arm + 2-finger prismatic gripper（锁死） | `Isaac-Limx-SFYG-TRON2A-...` |
-| WFYG_TRON2A | wheel | 同上 | `Isaac-Limx-WFYG-TRON2A-...` |
-
-### YG 变体设计
-
-机械臂全程锁死在固定姿态（arm1~6 = 0 rad，gripper1/2 = 0.05 m），由资产 cfg 中独立的 `arm_lock` `ImplicitActuator` 组（stiffness 800、damping 40）执行 PD 锁位。
-
-- 机械臂关节**不在** `joint_order_name` 中 → 不进入 RL action 空间，不进入 observation 维度
-- 域随机化 / reset / dof_limits reward 在 YG env cfg 中均显式排除机械臂，避免扰动锁位 PD 或注入伪 penalty
-- 训练 / 推理时机械臂作为「负载」存在，对策略不可见
-
-机械臂排除清单的具体覆盖见 [exts/bipedal_locomotion/bipedal_locomotion/tasks/locomotion/robots/limx_solefoot_yg_tron2a_env_cfg.py](exts/bipedal_locomotion/bipedal_locomotion/tasks/locomotion/robots/limx_solefoot_yg_tron2a_env_cfg.py) 与 [limx_wheelfoot_yg_tron2a_env_cfg.py](exts/bipedal_locomotion/bipedal_locomotion/tasks/locomotion/robots/limx_wheelfoot_yg_tron2a_env_cfg.py)。
-
-## 架构概览
-
-详见 [CLAUDE.md](CLAUDE.md)。三个顶层包：
-
-1. **`exts/bipedal_locomotion/`** — Isaac Lab extension。env / asset / MDP / robot cfg 全部在这里
-2. **`rsl_rl/`** — vendored fork。`scripts/rsl_rl/train.py` 在 `sys.path` 最前面插入此路径，覆盖系统装的版本；import 是 `from rsl_rl.runner import OnPolicyRunner`（单数 `runner`，不是 upstream 的 `runners`）
-3. **`scripts/rsl_rl/`** — 入口脚本。**不是包**，靠 `sys.path` 操作工作，CLI 解析顺序固定：launcher args 必须在 `AppLauncher(args_cli)` 之前注册
-
-### 任务 wiring
-
-以 `Isaac-Limx-SF-TRON2A-Blind-Flat-v0` 为例：
-
-1. **`gym.register`**：`tasks/locomotion/robots/__init__.py` 把 (env_cfg, ppo_cfg) 注册到 task id
-2. **Env cfg**：`tasks/locomotion/robots/limx_solefoot_tron2a_env_cfg.py` 继承 `tasks/locomotion/cfg/SF_TRON2A/limx_base_env_cfg.py::SF_TRON2A_EnvCfg`，挂资产 + 改 MDP
-3. **MDP terms**：`tasks/locomotion/mdp/{rewards,events,observations,curriculums,commands}.py`
-4. **PPO cfg**：`tasks/locomotion/agents/limx_rsl_rl_ppo_cfg.py`，类型是项目封装的 `RslRlPpoAlgorithmMlpCfg`（不是 upstream 类）
-5. **资产 cfg**：`assets/config/<robot>_cfg.py`，spawn USD（来自 `robot_description/`）+ init joint pos + actuators
-
-新增机器人变体：在以上 5 层各增量一份，不动现有 TRON2 训练栈。
-
-## 子模块：robot_description
-
-URL：[https://github.com/limx-tron2/robot-description](https://github.com/limx-tron2/robot-description)
-
-包含 6 种 TRON2 变体的 URDF / xacro / MuJoCo XML / mesh / USD：`SF_TRON2A` / `WF_TRON2A` / `SFYG_TRON2A` / `WFYG_TRON2A` / `DA_TRON2A` / `DACH_TRON2A`（后两种本仓库未使用）。
-
-更新到子模块最新 commit：
-
-```bash
-cd robot_description && git pull origin main && cd ..
-git add robot_description && git commit -m "chore: bump robot_description submodule"
-```
-
-## 测试 / Lint
-
-仓库未配置 test suite。`pyproject.toml` 含 `isort` + `pyright` 配置但没有 CI。
-
-## License
-
-[Apache 2.0](LICENCE)。
+- **头部 D435i 深度**：针孔（光线投射）深度相机，`focal_length` **10.6780 mm**、分辨率 **106×60**（W×H）、
+  `max_distance` **5.0 m**、仅深度（`distance_to_image_plane`，单位米）→ `head_depth` 形状 `(1, 60, 106, 1)`。
+- Oli **只暴露 `proprio` + `head_depth`**（无 RGB、无 LiDAR `extero`、无胸部相机）；IMU 位于 `base_link`。

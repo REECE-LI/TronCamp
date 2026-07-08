@@ -1,0 +1,144 @@
+PointfootCfg:
+  robot_variant: SFYG_TRON2A
+  xml_path: robot_description/tron2/SFYG_TRON2A/xml/robot.xml
+
+  # 500 Hz low-level loop with decimation 10 gives a 50 Hz policy rate.
+  loop_frequency: 500
+  init_state:
+    joint_names:
+      - "proximal_pitch_L"
+      - "proximal_roll_L"
+      - "proximal_yaw_L"
+      - "knee_L"
+      - "ankle_pitch_L"
+      - "proximal_pitch_R"
+      - "proximal_roll_R"
+      - "proximal_yaw_R"
+      - "knee_R"
+      - "ankle_pitch_R"
+      - "arm1"
+      - "arm2"
+      - "arm3"
+      - "arm4"
+      - "arm5"
+      - "arm6"
+    default_joint_angle:
+      proximal_pitch_L: 0.0
+      proximal_roll_L: 0.0
+      proximal_yaw_L: -3.1415
+      knee_L: 0.0
+      ankle_pitch_L: 0.0
+      proximal_pitch_R: 0.0
+      proximal_roll_R: 0.0
+      proximal_yaw_R: 3.1415
+      knee_R: 0.0
+      ankle_pitch_R: 0.0
+      arm1: 0.0
+      arm2: 0.0
+      arm3: 0.0
+      arm4: 0.0
+      arm5: 0.0
+      arm6: 0.0
+      gripper1: 0.05
+      gripper2: -0.05
+
+  control:
+    joint_control_modes:
+      - "position"
+      - "position"
+      - "position"
+      - "position"
+      - "position"
+      - "position"
+      - "position"
+      - "position"
+      - "position"
+      - "position"
+      - "position"
+      - "position"
+      - "position"
+      - "position"
+      - "position"
+      - "position"
+
+    leg_joint_stiffness: 159.67
+    leg_joint_damping: 10.16
+    light_joint_stiffness: 53.22
+    light_joint_damping: 3.39
+    arm_joint_stiffness: 80.0
+    arm_joint_damping: 8.0
+    gripper_joint_stiffness: 800.0
+    gripper_joint_damping: 40.0
+
+    action_scale_pos: 0.25
+    arm_action_scale_pos: 0.15
+    action_scale_vel: 1.0
+    decimation: 10
+
+    leg_joint_torque_limit: 140.0
+    light_joint_torque_limit: 40.0
+    arm_joint_torque_limit: 80.0
+    gripper_joint_torque_limit: 200.0
+
+  normalization:
+    clip_scales:
+      clip_observations: 100.0
+      clip_actions: 100.0
+
+  size:
+    actions_size: 16
+    policy_obs_size: 636
+    proprio_policy_obs_size: 60
+    lidar_obs_size: 576
+    commands_obs_size: 3
+    encoder_input_size: 600
+    encoder_output_size: 3
+    policy_input_size: 642
+    obs_history_length: 10
+
+  commands:
+    max:
+      lin_vel_x: 1.0
+      lin_vel_y: 0.0
+      ang_vel_yaw: 1.5
+
+  gait:
+    enabled: true
+    frequency: 0.8
+    offset: 0.5
+    duration: 0.5
+    swing_height: 0.28
+
+  lidar:
+    enabled: true
+    type: downward_height_scan
+    channels: 16
+    horizontal_resolution: 10.0
+    horizontal_fov_range: [-180.0, 180.0]
+    vertical_fov_range: [-30.0, -5.0]
+    num_rays: 576
+    offset:
+      x: 0.18058
+      y: 0.0
+      z: 0.23876
+    clip: [-2.0, 2.0]
+    scale: 1.0
+
+  deployment:
+    policy_action_size: 16
+    platform_action_size: 18
+    gripper_policy_control: false
+    append_gripper_actions:
+      gripper1: 0.0
+      gripper2: 0.0
+    checkpoint: ../model_500.pt
+    policy_onnx: policy.onnx
+    encoder_onnx: encoder.onnx
+
+  imu_orientation_offset:
+    roll: 0.0
+    pitch: 0.0
+    yaw: 0.0
+
+  stand_mode:
+    stand_duration: 1.0
