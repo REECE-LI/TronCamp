@@ -160,11 +160,27 @@ def _enable_arm_control(self):
     )
     self.rewards.arm_body_com_damping = RewTerm(
         func=mdp.projected_com_distance_velocity_l2,
-        weight=-0.1,
+        weight=-0.5,
         params={
             "moving_body_cfg": SceneEntityCfg("robot", body_names=SFYG_ARM_LINKS),
             "reference_body_cfg": SceneEntityCfg("robot", body_names=SFYG_LEG_TORSO_LINKS),
             "projection_axis": 2,
+        },
+    )
+    self.rewards.angular_momentum_stability = RewTerm(
+        func=mdp.AngularMomentumStabilityPenalty,
+        weight=-1.0e-4,
+        params={
+            "body_cfg": SceneEntityCfg("robot", body_names=SFYG_LEG_TORSO_LINKS),
+            "arm_cfg": SceneEntityCfg("robot", body_names=SFYG_ARM_LINKS),
+            "component_weights": {
+                "body_momentum": 1.0,
+                "body_momentum_rate": 0.01,
+                "arm_momentum": 1.0,
+                "arm_momentum_rate": 0.01,
+                "total_momentum": 1.0,
+                "total_momentum_rate": 0.01,
+            },
         },
     )
 

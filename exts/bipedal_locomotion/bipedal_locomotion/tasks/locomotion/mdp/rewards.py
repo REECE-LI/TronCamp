@@ -116,6 +116,99 @@ def projected_com_distance_velocity_l2(
     return torch.square(projected_distance_rate)
 
 
+class AngularMomentumStabilityPenalty(ManagerTermBase):
+    """Penalize unstable approximate spin angular momentum for two body groups."""
+
+    _DEFAULT_COMPONENT_WEIGHTS = {
+        "body_momentum": 1.0,
+        "body_momentum_rate": 0.01,
+        "arm_momentum": 1.0,
+        "arm_momentum_rate": 0.01,
+        "total_momentum": 1.0,
+        "total_momentum_rate": 0.01,
+    }
+
+    def __init__(self, cfg: RewardTermCfg, env: ManagerBasedRLEnv):
+        super().__init__(cfg, env)
+
+        self.body_cfg: SceneEntityCfg = cfg.params["body_cfg"]
+        self.arm_cfg: SceneEntityCfg = cfg.params["arm_cfg"]
+        if self.body_cfg.name != self.arm_cfg.name:
+            raise ValueError("body_cfg and arm_cfg must refer to the same articulation.")
+
+        self.asset: Articulation = env.scene[self.body_cfg.name]
+        self.dt = max(float(env.step_dt), float(cfg.params.get("eps", 1.0e-8)))
+        self.eps = float(cfg.params.get("eps", 1.0e-8))
+
+        component_weights = dict(self._DEFAULT_COMPONENT_WEIGHTS)
+        component_weights.update(cfg.params.get("component_weights", {}))
+        self.component_weights = component_weights
+
+        self.prev_body_momentum: torch.Tensor | None = None
+        self.prev_arm_momentum: torch.Tensor | None = None
+        self.prev_total_momentum: torch.Tensor | None = None
+
+    def __call__(
+        self,
+        env: ManagerBasedRLEnv,
+        body_cfg: SceneEntityCfg,
+        arm_cfg: SceneEntityCfg,
+        component_weights: dict[str, float],
+        eps: float = 1.0e-8,
+    ) -> torch.Tensor:
+        body_momentum = self._compute_group_momentum(self.body_cfg)
+        arm_momentum = self._compute_group_momentum(self.arm_cfg)
+        total_momentum = body_momentum + arm_momentum
+
+        body_rate = self._compute_rate(body_momentum, "body")
+        arm_rate = self._compute_rate(arm_momentum, "arm")
+        total_rate = self._compute_rate(total_momentum, "total")
+
+        components = {
+            "body_momentum": torch.sum(torch.square(body_momentum), dim=1),
+            "body_momentum_rate": torch.sum(torch.square(body_rate), dim=1),
+            "arm_momentum": torch.sum(torch.square(arm_momentum), dim=1),
+            "arm_momentum_rate": torch.sum(torch.square(arm_rate), dim=1),
+            "total_momentum": torch.sum(torch.square(total_momentum), dim=1),
+            "total_momentum_rate": torch.sum(torch.square(total_rate), dim=1),
+        }
+
+        penalty = torch.zeros(env.num_envs, device=body_momentum.device)
+        for name, value in components.items():
+            penalty += self.component_weights[name] * torch.nan_to_num(value)
+        return torch.nan_to_num(penalty)
+
+    def _compute_group_momentum(self, body_cfg: SceneEntityCfg) -> torch.Tensor:
+        body_ids = body_cfg.body_ids if body_cfg.body_ids is not None else slice(None)
+        body_ang_vel = self.asset.data.body_ang_vel_w[:, body_ids]
+        body_inertia = self.asset.root_physx_view.get_inertias().to(body_ang_vel.device)[:, body_ids]
+        body_inertia_diag = self._extract_inertia_diag(body_inertia)
+        return torch.sum(torch.nan_to_num(body_inertia_diag * body_ang_vel), dim=1)
+
+    def _extract_inertia_diag(self, inertia: torch.Tensor) -> torch.Tensor:
+        if inertia.shape[-1] == 3:
+            return inertia
+        if inertia.shape[-1] == 6:
+            return inertia[..., :3]
+        if inertia.shape[-1] == 9:
+            return inertia[..., [0, 4, 8]]
+        return inertia[..., :3]
+
+    def _compute_rate(self, current: torch.Tensor, group_name: str) -> torch.Tensor:
+        previous_attr = f"prev_{group_name}_momentum"
+        previous = getattr(self, previous_attr)
+        if previous is None:
+            setattr(self, previous_attr, current.clone())
+            return torch.zeros_like(current)
+
+        reset_mask = self._env.episode_length_buf == 0
+        previous = previous.clone()
+        previous[reset_mask] = current[reset_mask]
+        rate = (current - previous) / self.dt
+        setattr(self, previous_attr, current.clone())
+        return torch.nan_to_num(rate)
+
+
 def no_fly(env: ManagerBasedRLEnv, sensor_cfg: SceneEntityCfg, threshold: float = 1.0) -> torch.Tensor:
     """Reward if only one foot is in contact with the ground."""
 
