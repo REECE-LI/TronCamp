@@ -1,3 +1,0 @@
-[submodule "robot_description"]
-	path = robot_description
-	url = https://github.com/limx-tron2/robot-description.git
