@@ -5,6 +5,8 @@ from isaaclab.utils import configclass
 from bipedal_locomotion.assets.config.solefoot_tron2a_cfg import SOLEFOOT_TRON2A_CFG
 from bipedal_locomotion.tasks.locomotion.cfg.SF_TRON2A.limx_base_env_cfg import SF_TRON2A_EnvCfg
 from bipedal_locomotion.tasks.locomotion.cfg.SF_TRON2A.terrains_cfg import (
+    BLIND_HARD_ROUGH_TERRAINS_CFG,
+    BLIND_HARD_ROUGH_TERRAINS_PLAY_CFG,
     BLIND_ROUGH_TERRAINS_CFG,
     BLIND_ROUGH_TERRAINS_PLAY_CFG,
     STAIRS_TERRAINS_CFG,
@@ -16,6 +18,7 @@ from bipedal_locomotion.tasks.locomotion import mdp
 from isaaclab.utils.noise import AdditiveGaussianNoiseCfg as GaussianNoise
 from isaaclab.managers import ObservationTermCfg as ObsTerm
 from isaaclab.managers import SceneEntityCfg
+
 
 
 
@@ -131,8 +134,25 @@ class SF_TRON2A_BlindRoughEnvCfg_PLAY(SF_TRON2A_BaseEnvCfg_PLAY):
 
         # spawn the robot randomly in the grid (instead of their terrain levels)
         self.scene.terrain.terrain_type = "generator"
-        self.scene.terrain.max_init_terrain_level = None
-        self.scene.terrain.terrain_generator = BLIND_ROUGH_TERRAINS_PLAY_CFG
+        self.scene.terrain.max_init_terrain_level = 0
+        self.scene.terrain.terrain_generator = BLIND_ROUGH_TERRAINS_PLAY_CFG.replace(difficulty_range=(0.5, 0.5))
+
+        # Disable reset randomization for stable play spawn.
+        # self.events.reset_robot_base.params["pose_range"] = {
+        #     "x": (0.0, 0.0),
+        #     "y": (0.0, 0.0),
+        #     "yaw": (0.0, 0.0),
+        # }
+        # self.events.reset_robot_base.params["velocity_range"] = {
+        #     "x": (0.0, 0.0),
+        #     "y": (0.0, 0.0),
+        #     "z": (0.0, 0.0),
+        #     "roll": (0.0, 0.0),
+        #     "pitch": (0.0, 0.0),
+        #     "yaw": (0.0, 0.0),
+        # }
+        # self.events.reset_robot_joints.params["position_range"] = (0.0, 0.0)
+        # self.events.reset_robot_joints.params["velocity_range"] = (0.0, 0.0)
 
 
 ##############################

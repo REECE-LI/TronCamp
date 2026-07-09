@@ -111,7 +111,7 @@ python scripts/rsl_rl/play.py \
 
 # Rough
 python scripts/rsl_rl/play.py \
-    --task Isaac-Limx-SF-TRON2A-Blind-Rough-Play-v0 \
+    --task Isaac-Limx-SFYG-TRON2A-Blind-Rough-Play-v0 \
     --num_envs 32 \
     --checkpoint_path logs/rsl_rl/sf_tron_2a_flat/<run>/model_<iter>.pt
 ```
