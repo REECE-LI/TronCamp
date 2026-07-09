@@ -25,6 +25,7 @@ parser.add_argument("--task", type=str, default=None, help="Name of the task.")
 parser.add_argument("--seed", type=int, default=None, help="Seed used for the environment")
 parser.add_argument("--checkpoint_path", type=str, default=None, help="Relative path to checkpoint file.")
 parser.add_argument("--training_terrain", action="store_true", default=False, help="Use the TronCamp training terrain.")
+parser.add_argument("--debug_spawn_z", action="store_true", default=False, help="Print terrain origin and robot root z diagnostics after environment reset.")
 
 # append RSL-RL cli arguments
 cli_args.add_rsl_rl_args(parser)
@@ -70,6 +71,40 @@ def apply_training_terrain(env_cfg: ManagerBasedRLEnvCfg):
     print(f"[INFO] Using TronCamp training terrain from: {training_terrain_dir}")
 
 
+def print_spawn_z_debug(env):
+    """Print z-axis alignment diagnostics for generated terrain spawn origins."""
+    unwrapped = env.unwrapped
+    terrain = unwrapped.scene.terrain
+    robot = unwrapped.scene["robot"]
+
+    env_origins = getattr(terrain, "env_origins", None)
+    terrain_origins = getattr(terrain, "terrain_origins", None)
+    root_pos_w = robot.data.root_pos_w
+    default_root_state = robot.data.default_root_state
+
+    env_ids = torch.arange(min(8, root_pos_w.shape[0]), device=root_pos_w.device)
+    print("[DEBUG][spawn_z] robot.init_state.pos:", unwrapped.cfg.scene.robot.init_state.pos)
+    print("[DEBUG][spawn_z] terrain_type:", unwrapped.cfg.scene.terrain.terrain_type)
+    print("[DEBUG][spawn_z] max_init_terrain_level:", unwrapped.cfg.scene.terrain.max_init_terrain_level)
+    if unwrapped.cfg.scene.terrain.terrain_generator is not None:
+        terrain_generator_cfg = unwrapped.cfg.scene.terrain.terrain_generator
+        print("[DEBUG][spawn_z] terrain size:", terrain_generator_cfg.size)
+        print("[DEBUG][spawn_z] terrain rows/cols:", terrain_generator_cfg.num_rows, terrain_generator_cfg.num_cols)
+        print("[DEBUG][spawn_z] difficulty_range:", terrain_generator_cfg.difficulty_range)
+    if terrain_origins is not None:
+        print("[DEBUG][spawn_z] terrain.terrain_origins shape:", tuple(terrain_origins.shape))
+        print("[DEBUG][spawn_z] terrain.terrain_origins z min/max:", float(terrain_origins[..., 2].min()), float(terrain_origins[..., 2].max()))
+    if env_origins is not None:
+        print("[DEBUG][spawn_z] terrain.env_origins sample:", env_origins[env_ids].detach().cpu().tolist())
+        origin_z = env_origins[env_ids, 2]
+    else:
+        print("[DEBUG][spawn_z] terrain.env_origins: None")
+        origin_z = torch.zeros_like(root_pos_w[env_ids, 2])
+    print("[DEBUG][spawn_z] robot.default_root_state sample:", default_root_state[env_ids, :3].detach().cpu().tolist())
+    print("[DEBUG][spawn_z] robot.data.root_pos_w sample:", root_pos_w[env_ids, :3].detach().cpu().tolist())
+    print("[DEBUG][spawn_z] root_z_minus_origin_z:", (root_pos_w[env_ids, 2] - origin_z).detach().cpu().tolist())
+
+
 def main():
     """Play with RSL-RL agent."""
     # parse configuration
@@ -94,6 +129,10 @@ def main():
 
     # create isaac environment
     env = gym.make(args_cli.task, cfg=env_cfg, render_mode="rgb_array" if args_cli.video else None)
+
+    if args_cli.debug_spawn_z:
+        env.reset()
+        print_spawn_z_debug(env)
 
     if args_cli.video:
         video_kwargs = {

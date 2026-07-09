@@ -152,13 +152,12 @@ class SF_TRON2A_BlindStairEnvCfg(SF_TRON2A_BaseEnvCfg):
         self.commands.base_velocity.ranges.lin_vel_y = (-0.0, 0.0)
         self.commands.base_velocity.ranges.ang_vel_z = (-math.pi / 6, math.pi / 6)
 
-        self.rewards.rew_lin_vel_xy.weight = 2.0
-        self.rewards.rew_ang_vel_z.weight = 1.5
-        self.rewards.pen_lin_vel_z.weight = -1.0
-        self.rewards.pen_ang_vel_xy.weight = -0.05
-        self.rewards.pen_action_rate.weight = -0.01
-        self.rewards.pen_flat_orientation.weight = -2.5
-        self.rewards.pen_undesired_contacts.weight = -1.0
+        self.rewards.track_lin_vel_xy.weight = 2.0
+        self.rewards.track_ang_vel_z.weight = 1.5
+        self.rewards.lin_vel_z.weight = -1.0
+        self.rewards.ang_vel_xy.weight = -0.05
+        self.rewards.action_rate_l2.weight = -0.01
+        self.rewards.flat_orientation.weight = -2.5
 
         self.scene.terrain.terrain_type = "generator"
         self.scene.terrain.terrain_generator = STAIRS_TERRAINS_CFG

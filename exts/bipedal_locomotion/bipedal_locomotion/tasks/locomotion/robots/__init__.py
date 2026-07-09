@@ -208,6 +208,30 @@ gym.register(
 
 
 ######################################
+# SFYG_TRON2A Blind Stair Environment
+######################################
+gym.register(
+    id="Isaac-Limx-SFYG-TRON2A-Blind-Stair-v0",
+    entry_point="isaaclab.envs:ManagerBasedRLEnv",
+    disable_env_checker=True,
+    kwargs={
+        "env_cfg_entry_point": limx_solefoot_yg_tron2a_env_cfg.SFYG_TRON2A_BlindStairEnvCfg,
+        "rsl_rl_cfg_entry_point": limx_sfyg_tron2a_blind_rough_runner_cfg,
+    },
+)
+
+gym.register(
+    id="Isaac-Limx-SFYG-TRON2A-Blind-Stair-Play-v0",
+    entry_point="isaaclab.envs:ManagerBasedRLEnv",
+    disable_env_checker=True,
+    kwargs={
+        "env_cfg_entry_point": limx_solefoot_yg_tron2a_env_cfg.SFYG_TRON2A_BlindStairEnvCfg_PLAY,
+        "rsl_rl_cfg_entry_point": limx_sfyg_tron2a_blind_rough_runner_cfg,
+    },
+)
+
+
+######################################
 # WFYG_TRON2A Blind Rough Environment
 ######################################
 gym.register(

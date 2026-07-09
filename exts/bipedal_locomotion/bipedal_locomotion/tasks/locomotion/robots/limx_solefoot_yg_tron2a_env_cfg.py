@@ -14,6 +14,8 @@ from bipedal_locomotion.tasks.locomotion.robots.limx_solefoot_tron2a_env_cfg imp
     SF_TRON2A_BlindFlatEnvCfg_PLAY,
     SF_TRON2A_BlindRoughEnvCfg,
     SF_TRON2A_BlindRoughEnvCfg_PLAY,
+    SF_TRON2A_BlindStairEnvCfg,
+    SF_TRON2A_BlindStairEnvCfg_PLAY,
 )
 
 # 腿 + 躯干 link 白名单（SFYG）。
@@ -313,4 +315,37 @@ class SFYG_TRON2A_BlindRoughEnvCfg_PLAY(SF_TRON2A_BlindRoughEnvCfg_PLAY):
         self.commands.gait_command.ranges.swing_height = (0.28, 0.28)
         self.rewards.gait_reward.weight = 1.0
         self.rewards.knee_joint_orientation.weight = -0.7
+        self.rewards.orientation_exp_knee.weight = 0.1
+
+
+############################
+# SFYG_TRON2A Blind Stair Environment
+############################
+
+
+@configclass
+class SFYG_TRON2A_BlindStairEnvCfg(SF_TRON2A_BlindStairEnvCfg):
+    def __post_init__(self):
+        super().__post_init__()
+        self.scene.robot = SOLEFOOT_YG_TRON2A_CFG.replace(prim_path="{ENV_REGEX_NS}/Robot")
+        _exclude_arm_from_events_and_rewards(self)
+        _enable_arm_control(self)
+        _enable_lidar_observations(self)
+        self.commands.gait_command.ranges.swing_height = (0.3, 0.3)
+        self.rewards.gait_reward.weight = 1.2
+        self.rewards.knee_joint_orientation.weight = -0.6
+        self.rewards.orientation_exp_knee.weight = 0.1
+
+
+@configclass
+class SFYG_TRON2A_BlindStairEnvCfg_PLAY(SF_TRON2A_BlindStairEnvCfg_PLAY):
+    def __post_init__(self):
+        super().__post_init__()
+        self.scene.robot = SOLEFOOT_YG_TRON2A_CFG.replace(prim_path="{ENV_REGEX_NS}/Robot")
+        _exclude_arm_from_events_and_rewards(self)
+        _enable_arm_control(self)
+        _enable_lidar_observations(self)
+        self.commands.gait_command.ranges.swing_height = (0.3, 0.3)
+        self.rewards.gait_reward.weight = 1.2
+        self.rewards.knee_joint_orientation.weight = -0.6
         self.rewards.orientation_exp_knee.weight = 0.1
