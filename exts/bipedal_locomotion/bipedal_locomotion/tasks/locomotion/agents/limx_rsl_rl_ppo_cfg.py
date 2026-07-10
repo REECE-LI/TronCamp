@@ -114,5 +114,15 @@ class SFYG_TRON2ARoughPPORunnerCfg(SF_TRON2AFlatPPORunnerCfg):
 
 
 @configclass
+class SFYG_TRON2AStairPPORunnerCfg(SF_TRON2AFlatPPORunnerCfg):
+    experiment_name = "sfyg_tron_2a_stair"
+
+
+@configclass
+class SFYG_TRON2ATronCampPPORunnerCfg(SF_TRON2AFlatPPORunnerCfg):
+    experiment_name = "sfyg_tron_2a_tron_camp"
+
+
+@configclass
 class WFYG_TRON2ARoughPPORunnerCfg(WF_TRON2AFlatPPORunnerCfg):
     experiment_name = "wfyg_tron_2a_rough"

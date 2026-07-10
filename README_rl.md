@@ -53,9 +53,14 @@ python scripts/rsl_rl/train.py --task Isaac-Limx-SF-TRON2A-Blind-Rough-v0   --nu
 python scripts/rsl_rl/train.py --task Isaac-Limx-WF-TRON2A-Blind-Rough-v0   --num_envs 4096 --headless
 python scripts/rsl_rl/train.py --task Isaac-Limx-SFYG-TRON2A-Blind-Rough-v0 --num_envs 4096 --headless
 python scripts/rsl_rl/train.py --task Isaac-Limx-WFYG-TRON2A-Blind-Rough-v0 --num_envs 4096 --headless
+
+# === TronCamp（SFYG，混合训练赛道）===
+python scripts/rsl_rl/train.py --task Isaac-Limx-SFYG-TRON2A-TronCamp-v0 --num_envs 4096 --headless
 ```
 
 Rough 地形定义见 [cfg/SF_TRON2A/terrains_cfg.py](exts/bipedal_locomotion/bipedal_locomotion/tasks/locomotion/cfg/SF_TRON2A/terrains_cfg.py) / [cfg/WF_TRON2A/terrains_cfg.py](exts/bipedal_locomotion/bipedal_locomotion/tasks/locomotion/cfg/WF_TRON2A/terrains_cfg.py) 中的 `BLIND_ROUGH_TERRAINS_CFG`（10×16 网格、curriculum on、难度 0~1）。YG 变体复用 SF / WF 的 rough 地形，但仍按 [YG 变体设计](#yg-变体设计) 屏蔽 arm/gripper 的随机化与限位惩罚。
+
+TronCamp 地形定义见 [training_terrain/tron_camp_training_terrain.py](training_terrain/tron_camp_training_terrain.py)，task 内直接加载 `TRON_CAMP_TRAINING_TERRAIN_CFG`。SFYG TronCamp task 保持 rough task 的 LiDAR / arm control / gait 配置，但 robot 初始高度保持 SFYG 默认的相对地形 origin 高度 `0.85`；TronCamp 起始 origin z 约为 `0.05`，因此初始 world root z 约为 `0.90`。日志路径为 `logs/rsl_rl/sfyg_tron_2a_tron_camp/`。
 
 常用选项：
 
@@ -114,6 +119,13 @@ python scripts/rsl_rl/play.py \
     --task Isaac-Limx-SFYG-TRON2A-Blind-Rough-Play-v0 \
     --num_envs 32 \
     --checkpoint_path logs/rsl_rl/sf_tron_2a_flat/<run>/model_<iter>.pt
+
+# TronCamp
+python scripts/rsl_rl/play.py \
+    --task Isaac-Limx-SFYG-TRON2A-TronCamp-Play-v0 \
+    --num_envs 32 \
+    --checkpoint_path logs/rsl_rl/sfyg_tron_2a_tron_camp/<run>/model_<iter>.pt \
+    --debug_spawn_z
 ```
 
 每个训练 task 都有同名的 `-Play-v0` 变体，SF/WF/SFYG/WFYG × Flat/Rough 共 8 个。

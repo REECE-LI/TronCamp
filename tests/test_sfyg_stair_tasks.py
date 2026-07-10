@@ -3,6 +3,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 ROBOTS_INIT = REPO_ROOT / "exts/bipedal_locomotion/bipedal_locomotion/tasks/locomotion/robots/__init__.py"
+AGENT_CFG = REPO_ROOT / "exts/bipedal_locomotion/bipedal_locomotion/tasks/locomotion/agents/limx_rsl_rl_ppo_cfg.py"
 SFYG_ENV_CFG = (
     REPO_ROOT
     / "exts/bipedal_locomotion/bipedal_locomotion/tasks/locomotion/robots/limx_solefoot_yg_tron2a_env_cfg.py"
@@ -10,14 +11,87 @@ SFYG_ENV_CFG = (
 SF_ENV_CFG = REPO_ROOT / "exts/bipedal_locomotion/bipedal_locomotion/tasks/locomotion/robots/limx_solefoot_tron2a_env_cfg.py"
 
 
-def test_sfyg_stair_tasks_are_registered_with_rough_runner():
+def test_sfyg_stair_tasks_are_registered_with_stair_runner():
     source = ROBOTS_INIT.read_text()
 
     assert 'id="Isaac-Limx-SFYG-TRON2A-Blind-Stair-v0"' in source
     assert "limx_solefoot_yg_tron2a_env_cfg.SFYG_TRON2A_BlindStairEnvCfg" in source
     assert 'id="Isaac-Limx-SFYG-TRON2A-Blind-Stair-Play-v0"' in source
     assert "limx_solefoot_yg_tron2a_env_cfg.SFYG_TRON2A_BlindStairEnvCfg_PLAY" in source
-    assert source.count("limx_sfyg_tron2a_blind_rough_runner_cfg") >= 4
+    stair_section = source.split("# SFYG_TRON2A Blind Stair Environment", 1)[1]
+    stair_section = stair_section.split("# WFYG_TRON2A Blind Rough Environment", 1)[0]
+    assert "limx_sfyg_tron2a_blind_stair_runner_cfg" in stair_section
+    assert "limx_sfyg_tron2a_blind_rough_runner_cfg" not in stair_section
+
+
+def test_sfyg_stair_runner_uses_separate_experiment_name():
+    agent_source = AGENT_CFG.read_text()
+    robots_source = ROBOTS_INIT.read_text()
+
+    assert "SFYG_TRON2AStairPPORunnerCfg" in agent_source
+    assert 'experiment_name = "sfyg_tron_2a_stair"' in agent_source
+    assert "SFYG_TRON2AStairPPORunnerCfg" in robots_source
+    assert "limx_sfyg_tron2a_blind_stair_runner_cfg = SFYG_TRON2AStairPPORunnerCfg()" in robots_source
+
+
+def test_sfyg_tron_camp_tasks_are_registered_with_dedicated_runner():
+    source = ROBOTS_INIT.read_text()
+
+    assert 'id="Isaac-Limx-SFYG-TRON2A-TronCamp-v0"' in source
+    assert "limx_solefoot_yg_tron2a_env_cfg.SFYG_TRON2A_TronCampEnvCfg" in source
+    assert 'id="Isaac-Limx-SFYG-TRON2A-TronCamp-Play-v0"' in source
+    assert "limx_solefoot_yg_tron2a_env_cfg.SFYG_TRON2A_TronCampEnvCfg_PLAY" in source
+    tron_camp_section = source.split("# SFYG_TRON2A TronCamp Environment", 1)[1]
+    tron_camp_section = tron_camp_section.split("# WFYG_TRON2A Blind Rough Environment", 1)[0]
+    assert "limx_sfyg_tron2a_tron_camp_runner_cfg" in tron_camp_section
+    assert "limx_sfyg_tron2a_blind_rough_runner_cfg" not in tron_camp_section
+
+
+def test_sfyg_tron_camp_runner_uses_separate_experiment_name():
+    agent_source = AGENT_CFG.read_text()
+    robots_source = ROBOTS_INIT.read_text()
+
+    assert "SFYG_TRON2ATronCampPPORunnerCfg" in agent_source
+    assert 'experiment_name = "sfyg_tron_2a_tron_camp"' in agent_source
+    assert "SFYG_TRON2ATronCampPPORunnerCfg" in robots_source
+    assert "limx_sfyg_tron2a_tron_camp_runner_cfg = SFYG_TRON2ATronCampPPORunnerCfg()" in robots_source
+
+
+def test_sfyg_tron_camp_cfg_loads_full_terrain_and_preserves_configured_spawn_height():
+    source = SFYG_ENV_CFG.read_text()
+
+    assert "def _apply_tron_camp_terrain(self):" in source
+    assert "TRON_CAMP_TRAINING_TERRAIN_CFG" in source
+    assert "self.scene.terrain = TRON_CAMP_TRAINING_TERRAIN_CFG" in source
+    assert "self.scene.robot.init_state.pos = (0.0, 0.0, 0.966)" in source
+    assert "class SFYG_TRON2A_TronCampEnvCfg(SFYG_TRON2A_BlindRoughEnvCfg):" in source
+    assert "class SFYG_TRON2A_TronCampEnvCfg_PLAY(SFYG_TRON2A_BlindRoughEnvCfg_PLAY):" in source
+
+
+def test_sfyg_tron_camp_play_disables_reset_randomization():
+    source = SFYG_ENV_CFG.read_text()
+    play_block = source.split("class SFYG_TRON2A_TronCampEnvCfg_PLAY", 1)[1]
+
+    assert '"x": (0.0, 0.0)' in play_block
+    assert '"y": (0.0, 0.0)' in play_block
+    assert '"yaw": (0.0, 0.0)' in play_block
+    assert '"z": (0.0, 0.0)' in play_block
+    assert '"roll": (0.0, 0.0)' in play_block
+    assert '"pitch": (0.0, 0.0)' in play_block
+    assert 'self.events.reset_robot_joints.params["position_range"] = (0.0, 0.0)' in play_block
+    assert 'self.events.reset_robot_joints.params["velocity_range"] = (0.0, 0.0)' in play_block
+
+
+def test_sfyg_tron_camp_train_randomizes_only_initial_xy_position():
+    source = SFYG_ENV_CFG.read_text()
+    train_block = source.split("class SFYG_TRON2A_TronCampEnvCfg", 1)[1]
+    train_block = train_block.split("class SFYG_TRON2A_TronCampEnvCfg_PLAY", 1)[0]
+
+    assert 'self.events.reset_robot_base.params["pose_range"]["x"] = (-0.5, 0.5)' in train_block
+    assert 'self.events.reset_robot_base.params["pose_range"]["y"] = (-0.5, 0.5)' in train_block
+    assert 'self.events.reset_robot_base.params["pose_range"]["yaw"]' not in train_block
+    assert 'self.events.reset_robot_base.params["velocity_range"]' not in train_block
+    assert 'self.events.reset_robot_joints.params' not in train_block
 
 
 def test_sfyg_stair_cfgs_enable_lidar_observations():

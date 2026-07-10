@@ -4,7 +4,8 @@ from bipedal_locomotion.tasks.locomotion.agents.limx_rsl_rl_ppo_cfg import (
     SF_TRON2AFlatPPORunnerCfg, WF_TRON2AFlatPPORunnerCfg,
     SFYG_TRON2AFlatPPORunnerCfg, WFYG_TRON2AFlatPPORunnerCfg,
     SF_TRON2ARoughPPORunnerCfg, WF_TRON2ARoughPPORunnerCfg,
-    SFYG_TRON2ARoughPPORunnerCfg, WFYG_TRON2ARoughPPORunnerCfg,
+    SFYG_TRON2ARoughPPORunnerCfg, SFYG_TRON2AStairPPORunnerCfg, SFYG_TRON2ATronCampPPORunnerCfg,
+    WFYG_TRON2ARoughPPORunnerCfg,
 )
 
 from . import (
@@ -31,6 +32,10 @@ limx_sf_tron2a_blind_rough_runner_cfg = SF_TRON2ARoughPPORunnerCfg()
 limx_wf_tron2a_blind_rough_runner_cfg = WF_TRON2ARoughPPORunnerCfg()
 
 limx_sfyg_tron2a_blind_rough_runner_cfg = SFYG_TRON2ARoughPPORunnerCfg()
+
+limx_sfyg_tron2a_blind_stair_runner_cfg = SFYG_TRON2AStairPPORunnerCfg()
+
+limx_sfyg_tron2a_tron_camp_runner_cfg = SFYG_TRON2ATronCampPPORunnerCfg()
 
 limx_wfyg_tron2a_blind_rough_runner_cfg = WFYG_TRON2ARoughPPORunnerCfg()
 
@@ -216,7 +221,7 @@ gym.register(
     disable_env_checker=True,
     kwargs={
         "env_cfg_entry_point": limx_solefoot_yg_tron2a_env_cfg.SFYG_TRON2A_BlindStairEnvCfg,
-        "rsl_rl_cfg_entry_point": limx_sfyg_tron2a_blind_rough_runner_cfg,
+        "rsl_rl_cfg_entry_point": limx_sfyg_tron2a_blind_stair_runner_cfg,
     },
 )
 
@@ -226,7 +231,31 @@ gym.register(
     disable_env_checker=True,
     kwargs={
         "env_cfg_entry_point": limx_solefoot_yg_tron2a_env_cfg.SFYG_TRON2A_BlindStairEnvCfg_PLAY,
-        "rsl_rl_cfg_entry_point": limx_sfyg_tron2a_blind_rough_runner_cfg,
+        "rsl_rl_cfg_entry_point": limx_sfyg_tron2a_blind_stair_runner_cfg,
+    },
+)
+
+
+######################################
+# SFYG_TRON2A TronCamp Environment
+######################################
+gym.register(
+    id="Isaac-Limx-SFYG-TRON2A-TronCamp-v0",
+    entry_point="isaaclab.envs:ManagerBasedRLEnv",
+    disable_env_checker=True,
+    kwargs={
+        "env_cfg_entry_point": limx_solefoot_yg_tron2a_env_cfg.SFYG_TRON2A_TronCampEnvCfg,
+        "rsl_rl_cfg_entry_point": limx_sfyg_tron2a_tron_camp_runner_cfg,
+    },
+)
+
+gym.register(
+    id="Isaac-Limx-SFYG-TRON2A-TronCamp-Play-v0",
+    entry_point="isaaclab.envs:ManagerBasedRLEnv",
+    disable_env_checker=True,
+    kwargs={
+        "env_cfg_entry_point": limx_solefoot_yg_tron2a_env_cfg.SFYG_TRON2A_TronCampEnvCfg_PLAY,
+        "rsl_rl_cfg_entry_point": limx_sfyg_tron2a_tron_camp_runner_cfg,
     },
 )
 

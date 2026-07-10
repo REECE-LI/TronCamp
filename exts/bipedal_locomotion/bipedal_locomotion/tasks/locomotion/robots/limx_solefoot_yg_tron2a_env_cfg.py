@@ -1,3 +1,6 @@
+import sys
+from pathlib import Path
+
 from isaaclab.managers import ObservationTermCfg as ObsTerm
 from isaaclab.managers import RewardTermCfg as RewTerm
 from isaaclab.managers import SceneEntityCfg
@@ -70,6 +73,17 @@ SFYG_LIDAR_CHANNELS = 16
 SFYG_LIDAR_HORIZONTAL_RES = 10.0
 SFYG_LIDAR_VERTICAL_FOV = (-30.0, -5.0)
 SFYG_LIDAR_HORIZONTAL_FOV = (-180.0, 180.0)
+
+
+def _apply_tron_camp_terrain(self):
+    training_terrain_dir = Path(__file__).resolve().parents[6] / "training_terrain"
+    if str(training_terrain_dir) not in sys.path:
+        sys.path.insert(0, str(training_terrain_dir))
+
+    from tron_camp_training_terrain import TRON_CAMP_TRAINING_TERRAIN_CFG
+
+    self.scene.terrain = TRON_CAMP_TRAINING_TERRAIN_CFG
+    self.scene.robot.init_state.pos = (0.0, 0.0, 0.966)
 
 
 def _lidar_height_obs_term(enable_noise: bool):
@@ -176,12 +190,12 @@ def _enable_arm_control(self):
             "body_cfg": SceneEntityCfg("robot", body_names=SFYG_LEG_TORSO_LINKS),
             "arm_cfg": SceneEntityCfg("robot", body_names=SFYG_ARM_LINKS),
             "component_weights": {
-                "body_momentum": 1.0,
-                "body_momentum_rate": 0.01,
-                "arm_momentum": 1.0,
-                "arm_momentum_rate": 0.01,
-                "total_momentum": 1.0,
-                "total_momentum_rate": 0.01,
+                "body_momentum": 0.8,
+                "body_momentum_rate": 0.06,
+                "arm_momentum": 0.8,
+                "arm_momentum_rate": 0.06,
+                "total_momentum": 0.8,
+                "total_momentum_rate": 0.06,
             },
         },
     )
@@ -349,3 +363,43 @@ class SFYG_TRON2A_BlindStairEnvCfg_PLAY(SF_TRON2A_BlindStairEnvCfg_PLAY):
         self.rewards.gait_reward.weight = 1.2
         self.rewards.knee_joint_orientation.weight = -0.6
         self.rewards.orientation_exp_knee.weight = 0.1
+
+
+############################
+# SFYG_TRON2A TronCamp Environment
+############################
+
+
+@configclass
+class SFYG_TRON2A_TronCampEnvCfg(SFYG_TRON2A_BlindRoughEnvCfg):
+    def __post_init__(self):
+        super().__post_init__()
+        _apply_tron_camp_terrain(self)
+        self.events.reset_robot_base.params["pose_range"]["x"] = (0.0, 40.0)
+        self.events.reset_robot_base.params["pose_range"]["y"] = (0.5, 0.5)
+        self.commands.gait_command.ranges.swing_height = (0.3, 0.3)
+
+
+
+@configclass
+class SFYG_TRON2A_TronCampEnvCfg_PLAY(SFYG_TRON2A_BlindRoughEnvCfg_PLAY):
+    def __post_init__(self):
+        super().__post_init__()
+        _apply_tron_camp_terrain(self)
+
+        # self.events.reset_robot_base.params["pose_range"] = {
+        #     "x": (0.0, 0.0),
+        #     "y": (0.0, 0.0),
+        #     "yaw": (0.0, 0.0),
+        # }
+        # self.events.reset_robot_base.params["velocity_range"] = {
+        #     "x": (0.0, 0.0),
+        #     "y": (0.0, 0.0),
+        #     "z": (0.0, 0.0),
+        #     "roll": (0.0, 0.0),
+        #     "pitch": (0.0, 0.0),
+        #     "yaw": (0.0, 0.0),
+        # }
+        # self.events.reset_robot_joints.params["position_range"] = (0.0, 0.0)
+        # self.events.reset_robot_joints.params["velocity_range"] = (0.0, 0.0)
+        self.commands.gait_command.ranges.swing_height = (0.3, 0.3)
