@@ -56,6 +56,20 @@ def test_terrain_aware_reward_uses_raw_lidar_hits_and_swing_phase_only():
     assert "heading_quat[:, None, :].expand(-1, feet_pos_w.shape[1], -1)" in source
 
 
+def test_terrain_aware_reward_call_accepts_captured_reward_params():
+    rewards = Path(__file__).resolve().parents[1] / (
+        "exts/bipedal_locomotion/bipedal_locomotion/tasks/locomotion/mdp/rewards.py"
+    )
+    module = ast.parse(rewards.read_text())
+    reward_class = next(
+        node for node in module.body if isinstance(node, ast.ClassDef) and node.name == "TerrainAwareSwingHeightReward"
+    )
+    call_method = next(node for node in reward_class.body if isinstance(node, ast.FunctionDef) and node.name == "__call__")
+
+    assert call_method.args.kwarg is not None
+    assert call_method.args.kwarg.arg == "_"
+
+
 def test_masked_median_uses_only_sparse_selected_hits():
     result = _masked_median()(
         torch.tensor([[10.0, 1000.0, 20.0, -999.0, 30.0]]),
