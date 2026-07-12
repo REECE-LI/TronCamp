@@ -377,7 +377,32 @@ class SFYG_TRON2A_TronCampEnvCfg(SFYG_TRON2A_BlindRoughEnvCfg):
         _apply_tron_camp_terrain(self)
         self.events.reset_robot_base.params["pose_range"]["x"] = (0.0, 50.0)
         self.events.reset_robot_base.params["pose_range"]["y"] = (-0.5, 0.5)
+        self.commands.base_velocity.heading_command = False
+        self.commands.base_velocity.rel_heading_envs = 0.0
+        self.commands.base_velocity.rel_standing_envs = 0.0
+        self.commands.base_velocity.ranges.lin_vel_x = (0.5, 1.5)
+        self.commands.base_velocity.ranges.lin_vel_y = (0.0, 0.0)
+        self.commands.base_velocity.ranges.ang_vel_z = (0.0, 0.0)
+        self.commands.base_velocity.ranges.heading = (0.0, 0.0)
+        self.events.reset_robot_base.params["pose_range"]["yaw"] = (0.0, 0.0)
+        assert self.curriculum.terrain_levels is not None
         self.commands.gait_command.ranges.swing_height = (0.3, 0.3)
+        self.rewards.terrain_aware_swing_height = RewTerm(
+            func=mdp.TerrainAwareSwingHeightReward,
+            weight=0.5,
+            params={
+                "sensor_cfg": SceneEntityCfg("height_scanner"),
+                "asset_cfg": SceneEntityCfg("robot", body_names="ankle_pitch_.*"),
+                "command_name": "gait_command",
+                "nominal_height": 0.30,
+                "min_height": 0.18,
+                "max_height": 0.45,
+                "deadband": 0.02,
+                "height_sigma": 0.01,
+                "near_x_range": (-0.20, 0.20),
+                "forward_x_range": (0.40, 1.20),
+            },
+        )
 
 
 

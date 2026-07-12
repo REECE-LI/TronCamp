@@ -82,16 +82,21 @@ def test_sfyg_tron_camp_play_disables_reset_randomization():
     assert 'self.events.reset_robot_joints.params["velocity_range"] = (0.0, 0.0)' in play_block
 
 
-def test_sfyg_tron_camp_train_configures_initial_xy_position():
+def test_sfyg_tron_camp_train_is_forward_only_and_uses_terrain_curriculum_reward():
     source = SFYG_ENV_CFG.read_text()
     train_block = source.split("class SFYG_TRON2A_TronCampEnvCfg", 1)[1]
     train_block = train_block.split("class SFYG_TRON2A_TronCampEnvCfg_PLAY", 1)[0]
 
-    assert 'self.events.reset_robot_base.params["pose_range"]["x"]' in train_block
-    assert 'self.events.reset_robot_base.params["pose_range"]["y"]' in train_block
-    assert 'self.events.reset_robot_base.params["pose_range"]["yaw"]' not in train_block
-    assert 'self.events.reset_robot_base.params["velocity_range"]' not in train_block
-    assert 'self.events.reset_robot_joints.params' not in train_block
+    assert "lin_vel_x = (0.5, 1.5)" in train_block
+    assert "lin_vel_y = (0.0, 0.0)" in train_block
+    assert "ang_vel_z = (0.0, 0.0)" in train_block
+    assert "heading_command = False" in train_block
+    assert "rel_heading_envs = 0.0" in train_block
+    assert "rel_standing_envs = 0.0" in train_block
+    assert 'params["pose_range"]["yaw"] = (0.0, 0.0)' in train_block
+    assert "self.curriculum.terrain_levels is not None" in train_block
+    assert "terrain_aware_swing_height = RewTerm(" in train_block
+    assert "func=mdp.TerrainAwareSwingHeightReward" in train_block
 
 
 def test_sfyg_stair_cfgs_enable_lidar_observations():
