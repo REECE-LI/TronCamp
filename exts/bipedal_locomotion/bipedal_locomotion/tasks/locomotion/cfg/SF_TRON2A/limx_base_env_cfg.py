@@ -19,7 +19,7 @@ from isaaclab.utils.assets import ISAAC_NUCLEUS_DIR, ISAACLAB_NUCLEUS_DIR
 from isaaclab.utils.noise import AdditiveGaussianNoiseCfg as GaussianNoise
 from isaaclab_tasks.manager_based.locomotion.velocity.velocity_env_cfg import CommandsCfg as BaseCommandsCfg
 
-from bipedal_locomotion.tasks.locomotion import mdp
+from exts.bipedal_locomotion.bipedal_locomotion.tasks.locomotion.robots import mdp
 
 ##################
 # Scene Definition
@@ -513,8 +513,8 @@ class SF_TRON2A_EnvCfg(ManagerBasedRLEnvCfg):
         self.sim.render_interval = 2 * self.decimation
         # simulation settings
         self.sim.dt = 0.005
-        self.sim.physx.gpu_max_rigid_patch_count = 10 * 2**15
-        self.sim.physx.gpu_collision_stack_size = 128 * 1024 * 1024
+        self.sim.physx.gpu_max_rigid_patch_count = 10 * 2**16
+        self.sim.physx.gpu_collision_stack_size = 256 * 1024 * 1024
         self.seed = 42
         # update sensor update periods
         if self.scene.height_scanner is not None:

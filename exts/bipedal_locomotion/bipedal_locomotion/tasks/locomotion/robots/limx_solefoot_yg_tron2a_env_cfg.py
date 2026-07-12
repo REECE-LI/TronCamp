@@ -9,7 +9,7 @@ from isaaclab.utils import configclass
 from isaaclab.utils.noise import AdditiveGaussianNoiseCfg as GaussianNoise
 
 from bipedal_locomotion.assets.config.solefoot_yg_tron2a_cfg import SOLEFOOT_YG_TRON2A_CFG
-from bipedal_locomotion.tasks.locomotion import mdp
+from exts.bipedal_locomotion.bipedal_locomotion.tasks.locomotion.robots import mdp
 from bipedal_locomotion.tasks.locomotion.robots.limx_solefoot_tron2a_env_cfg import (
     SF_TRON2A_BaseEnvCfg,
     SF_TRON2A_BaseEnvCfg_PLAY,
@@ -375,8 +375,8 @@ class SFYG_TRON2A_TronCampEnvCfg(SFYG_TRON2A_BlindRoughEnvCfg):
     def __post_init__(self):
         super().__post_init__()
         _apply_tron_camp_terrain(self)
-        self.events.reset_robot_base.params["pose_range"]["x"] = (0.0, 40.0)
-        self.events.reset_robot_base.params["pose_range"]["y"] = (0.5, 0.5)
+        self.events.reset_robot_base.params["pose_range"]["x"] = (0.0, 50.0)
+        self.events.reset_robot_base.params["pose_range"]["y"] = (-0.5, 0.5)
         self.commands.gait_command.ranges.swing_height = (0.3, 0.3)
 
 
