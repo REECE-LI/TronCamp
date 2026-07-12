@@ -1,4 +1,5 @@
 import importlib.util
+import ast
 from pathlib import Path
 
 import torch
@@ -10,6 +11,22 @@ MODULE = Path(__file__).resolve().parents[1] / (
 spec = importlib.util.spec_from_file_location("terrain_aware", MODULE)
 terrain_aware = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(terrain_aware)
+
+
+def _masked_median():
+    rewards = Path(__file__).resolve().parents[1] / (
+        "exts/bipedal_locomotion/bipedal_locomotion/tasks/locomotion/mdp/rewards.py"
+    )
+    module = ast.parse(rewards.read_text())
+    reward_class = next(
+        node for node in module.body if isinstance(node, ast.ClassDef) and node.name == "TerrainAwareSwingHeightReward"
+    )
+    method = next(node for node in reward_class.body if isinstance(node, ast.FunctionDef) and node.name == "masked_median")
+    method.decorator_list = []
+    extracted_module = ast.fix_missing_locations(ast.Module(body=[method], type_ignores=[]))
+    namespace = {"torch": torch}
+    exec(compile(extracted_module, str(rewards), "exec"), namespace)
+    return namespace["masked_median"]
 
 
 def test_swing_height_target_is_flat_in_deadband_and_clamped_on_slopes():
@@ -37,3 +54,35 @@ def test_terrain_aware_reward_uses_raw_lidar_hits_and_swing_phase_only():
     assert "local_ground_height" in source
     assert "heading_quat[:, None, :].expand(-1, self.sensor.data.ray_hits_w.shape[1], -1)" in source
     assert "heading_quat[:, None, :].expand(-1, feet_pos_w.shape[1], -1)" in source
+
+
+def test_masked_median_uses_only_sparse_selected_hits():
+    result = _masked_median()(
+        torch.tensor([[10.0, 1000.0, 20.0, -999.0, 30.0]]),
+        torch.tensor([[True, False, True, False, True]]),
+        torch.tensor([0.0]),
+    )
+
+    assert torch.equal(result, torch.tensor([20.0]))
+
+
+def test_masked_median_uses_fallback_for_empty_patch():
+    result = _masked_median()(
+        torch.tensor([[10.0, 20.0, 30.0]]),
+        torch.tensor([[False, False, False]]),
+        torch.tensor([7.0]),
+    )
+
+    assert torch.equal(result, torch.tensor([7.0]))
+
+
+def test_masked_median_ignores_excluded_values():
+    masked_median = _masked_median()
+    mask = torch.tensor([[True, False, True, False, True]])
+    fallback = torch.tensor([0.0])
+
+    low_excluded = masked_median(torch.tensor([[10.0, -1e6, 20.0, -1e6, 30.0]]), mask, fallback)
+    high_excluded = masked_median(torch.tensor([[10.0, 1e6, 20.0, 1e6, 30.0]]), mask, fallback)
+
+    assert torch.equal(low_excluded, high_excluded)
+    assert torch.equal(low_excluded, torch.tensor([20.0]))

@@ -1008,7 +1008,7 @@ class TerrainAwareSwingHeightReward(ManagerTermBase):
     @staticmethod
     def masked_median(values: torch.Tensor, mask: torch.Tensor, fallback: torch.Tensor) -> torch.Tensor:
         """Return a masked median, using the near-ground value for empty patches."""
-        median = values.masked_fill(~mask, float("inf")).median(dim=-1).values
+        median = torch.nanmedian(values.masked_fill(~mask, float("nan")), dim=-1).values
         return torch.where(mask.any(dim=-1), median, fallback)
 
     def __call__(self, env: ManagerBasedRLEnv) -> torch.Tensor:
