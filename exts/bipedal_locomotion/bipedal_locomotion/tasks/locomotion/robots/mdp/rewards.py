@@ -16,6 +16,7 @@ from isaaclab.managers import ManagerTermBase, SceneEntityCfg
 from isaaclab.sensors import ContactSensor, RayCaster
 import isaaclab.utils.math as math_utils
 from bipedal_locomotion.utils.math import CubicSpline
+from bipedal_locomotion.tasks.locomotion.mdp.terrain_aware import terrain_aware_swing_height_target
 
 if TYPE_CHECKING:
     from isaaclab.envs import ManagerBasedRLEnv
@@ -984,6 +985,83 @@ class ActionSmoothnessPenaltyWrapper:
 
 
 action_smoothness_penalty = ActionSmoothnessPenaltyWrapper()
+
+
+class TerrainAwareSwingHeightReward(ManagerTermBase):
+    """Reward swing-foot clearance relative to raw LiDAR terrain heights."""
+
+    def __init__(self, cfg: RewardTermCfg, env: ManagerBasedRLEnv):
+        super().__init__(cfg, env)
+        self.sensor_cfg = cfg.params["sensor_cfg"]
+        self.asset_cfg = cfg.params["asset_cfg"]
+        self.sensor: RayCaster = env.scene.sensors[self.sensor_cfg.name]
+        self.asset: Articulation = env.scene[self.asset_cfg.name]
+        self.command_name = cfg.params["command_name"]
+        self.nominal_height = float(cfg.params["nominal_height"])
+        self.min_height = float(cfg.params["min_height"])
+        self.max_height = float(cfg.params["max_height"])
+        self.deadband = float(cfg.params["deadband"])
+        self.height_sigma = float(cfg.params["height_sigma"])
+        self.near_x_range = cfg.params["near_x_range"]
+        self.forward_x_range = cfg.params["forward_x_range"]
+
+    @staticmethod
+    def masked_median(values: torch.Tensor, mask: torch.Tensor, fallback: torch.Tensor) -> torch.Tensor:
+        """Return a masked median, using the near-ground value for empty patches."""
+        median = values.masked_fill(~mask, float("inf")).median(dim=-1).values
+        return torch.where(mask.any(dim=-1), median, fallback)
+
+    def __call__(self, env: ManagerBasedRLEnv) -> torch.Tensor:
+        heading_quat = math_utils.yaw_quat(self.asset.data.root_quat_w)
+        hits_b = math_utils.quat_apply_inverse(
+            heading_quat[:, None, :].expand(-1, self.sensor.data.ray_hits_w.shape[1], -1),
+            self.sensor.data.ray_hits_w - self.asset.data.root_pos_w.unsqueeze(1),
+        )
+        near_x_min, near_x_max = self.near_x_range
+        forward_x_min, forward_x_max = self.forward_x_range
+        valid_hits = torch.isfinite(hits_b).all(dim=-1)
+        near_mask = valid_hits & (hits_b[..., 0] >= near_x_min) & (hits_b[..., 0] <= near_x_max)
+        forward_mask = valid_hits & (hits_b[..., 0] >= forward_x_min) & (hits_b[..., 0] <= forward_x_max)
+        near_height = self.masked_median(hits_b[..., 2], near_mask, torch.zeros_like(hits_b[:, 0, 2]))
+        forward_height = self.masked_median(hits_b[..., 2], forward_mask, near_height)
+        target_clearance = terrain_aware_swing_height_target(
+            forward_height - near_height,
+            nominal_height=self.nominal_height,
+            min_height=self.min_height,
+            max_height=self.max_height,
+            deadband=self.deadband,
+        )
+
+        feet_pos_w = self.asset.data.body_pos_w[:, self.asset_cfg.body_ids]
+        feet_pos_b = math_utils.quat_apply_inverse(
+            heading_quat[:, None, :].expand(-1, feet_pos_w.shape[1], -1),
+            feet_pos_w - self.asset.data.root_pos_w.unsqueeze(1),
+        )
+        foot_distances = torch.linalg.vector_norm(
+            hits_b[:, None, :, :2] - feet_pos_b[:, :, None, :2], dim=-1
+        ).masked_fill(~near_mask[:, None, :], float("inf"))
+        nearest_ray = foot_distances.argmin(dim=-1)
+        local_ground_height = hits_b[..., 2].gather(1, nearest_ray)
+        local_ground_height = torch.where(
+            near_mask.any(dim=-1, keepdim=True), local_ground_height, near_height.unsqueeze(1)
+        )
+        foot_clearance = feet_pos_b[..., 2] - local_ground_height
+
+        gait_params = env.command_manager.get_command(self.command_name)
+        gait_indices = env.command_manager.get_term(self.command_name).gait_indices
+        offsets = gait_params[:, 1]
+        durations = gait_params[:, 2]
+        foot_offsets = torch.zeros_like(foot_clearance)
+        if foot_offsets.shape[1] > 1:
+            foot_offsets[:, 1] = offsets
+        foot_phase = torch.remainder(gait_indices.unsqueeze(1) + foot_offsets, 1.0)
+        swing_mask = foot_phase > durations.unsqueeze(1)
+        normalized_swing_phase = (foot_phase - durations.unsqueeze(1)) / (1.0 - durations.unsqueeze(1))
+        swing_arc = torch.sin(torch.pi * normalized_swing_phase).clamp_min(0.0)
+        swing_reward = torch.exp(-((foot_clearance - target_clearance.unsqueeze(1) * swing_arc) ** 2) / self.height_sigma)
+        swing_reward = swing_reward * swing_mask
+        return swing_reward.sum(dim=1) / swing_mask.sum(dim=1).clamp_min(1)
+
 
 class GaitReward(ManagerTermBase):
     def __init__(self, cfg: RewardTermCfg, env: ManagerBasedRLEnv):

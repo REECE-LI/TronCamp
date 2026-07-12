@@ -22,3 +22,18 @@ def test_swing_height_target_is_flat_in_deadband_and_clamped_on_slopes():
     )
 
     assert torch.allclose(targets, torch.tensor([0.18, 0.30, 0.30, 0.30, 0.45, 0.45]))
+
+
+def test_terrain_aware_reward_uses_raw_lidar_hits_and_swing_phase_only():
+    rewards = Path(__file__).resolve().parents[1] / (
+        "exts/bipedal_locomotion/bipedal_locomotion/tasks/locomotion/mdp/rewards.py"
+    )
+    source = rewards.read_text()
+
+    assert "class TerrainAwareSwingHeightReward(ManagerTermBase):" in source
+    assert "ray_hits_w" in source
+    assert "terrain_aware_swing_height_target" in source
+    assert "swing_mask" in source
+    assert "local_ground_height" in source
+    assert "heading_quat[:, None, :].expand(-1, self.sensor.data.ray_hits_w.shape[1], -1)" in source
+    assert "heading_quat[:, None, :].expand(-1, feet_pos_w.shape[1], -1)" in source
