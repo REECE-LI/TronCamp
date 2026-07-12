@@ -1011,7 +1011,20 @@ class TerrainAwareSwingHeightReward(ManagerTermBase):
         median = torch.nanmedian(values.masked_fill(~mask, float("nan")), dim=-1).values
         return torch.where(mask.any(dim=-1), median, fallback)
 
-    def __call__(self, env: ManagerBasedRLEnv, **_) -> torch.Tensor:
+    def __call__(
+        self,
+        env: ManagerBasedRLEnv,
+        sensor_cfg,
+        asset_cfg,
+        command_name,
+        nominal_height,
+        min_height,
+        max_height,
+        deadband,
+        height_sigma,
+        near_x_range,
+        forward_x_range,
+    ) -> torch.Tensor:
         heading_quat = math_utils.yaw_quat(self.asset.data.root_quat_w)
         hits_b = math_utils.quat_apply_inverse(
             heading_quat[:, None, :].expand(-1, self.sensor.data.ray_hits_w.shape[1], -1),

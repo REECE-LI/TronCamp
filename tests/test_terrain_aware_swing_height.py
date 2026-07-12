@@ -66,8 +66,21 @@ def test_terrain_aware_reward_call_accepts_captured_reward_params():
     )
     call_method = next(node for node in reward_class.body if isinstance(node, ast.FunctionDef) and node.name == "__call__")
 
-    assert call_method.args.kwarg is not None
-    assert call_method.args.kwarg.arg == "_"
+    assert [argument.arg for argument in call_method.args.args] == [
+        "self",
+        "env",
+        "sensor_cfg",
+        "asset_cfg",
+        "command_name",
+        "nominal_height",
+        "min_height",
+        "max_height",
+        "deadband",
+        "height_sigma",
+        "near_x_range",
+        "forward_x_range",
+    ]
+    assert call_method.args.kwarg is None
 
 
 def test_masked_median_uses_only_sparse_selected_hits():
