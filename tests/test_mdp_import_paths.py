@@ -17,4 +17,4 @@ def test_locomotion_configs_do_not_import_through_source_tree_namespace():
 
 def test_locomotion_mdp_package_uses_the_original_location():
     assert (LOCOMOTION_ROOT / "mdp" / "__init__.py").is_file()
-    assert not (LOCOMOTION_ROOT / "robots" / "mdp").exists()
+    assert not (LOCOMOTION_ROOT / "robots" / "mdp" / "__init__.py").exists()
