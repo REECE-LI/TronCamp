@@ -19,10 +19,12 @@ from isaaclab.devices.device_base import DeviceBase
 
 class Keyboard(DeviceBase):
 
-    def __init__(self, env: ManagerBasedRLEnv):
+    def __init__(self, env: ManagerBasedRLEnv, control_base_velocity: bool = False):
         """Initialize the keyboard layer."""
         self.env = env
         self.device = self.env.device
+        self.control_base_velocity = control_base_velocity
+        self._pressed_motion_keys = set()
         # acquire omniverse interfaces
         self._appwindow = omni.appwindow.get_default_app_window()
         self._input = carb.input.acquire_input_interface()
@@ -64,7 +66,14 @@ class Keyboard(DeviceBase):
         pass
 
     def advance(self):
-        pass
+        if not self.control_base_velocity:
+            return None
+
+        command = self.env.command_manager.get_term("base_velocity").command
+        command[:, 0] = 0.6 if "UP" in self._pressed_motion_keys else -0.4 if "DOWN" in self._pressed_motion_keys else 0.0
+        command[:, 1] = 0.0
+        command[:, 2] = 0.6 if "LEFT" in self._pressed_motion_keys else -0.6 if "RIGHT" in self._pressed_motion_keys else 0.0
+        return command
 
     """
     Internal helpers.
@@ -80,6 +89,8 @@ class Keyboard(DeviceBase):
         if event.type == carb.input.KeyboardEventType.KEY_PRESS:
             if event.input.name in self._INPUT_KEY_MAPPING:
                 self.key = event.input.name
+                if self.control_base_velocity and event.input.name in self._MOTION_KEYS:
+                    self._pressed_motion_keys.add(event.input.name)
                 if event.input.name == "R":
                     self.env.episode_length_buf = torch.ones_like(self.env.episode_length_buf) * 1e6
                 if event.input.name == "LEFT_BRACKET":
@@ -92,6 +103,9 @@ class Keyboard(DeviceBase):
                     self.look_at()
                 if event.input.name == "PERIOD":
                     self.fixed_cam = not self.fixed_cam
+        elif event.type == carb.input.KeyboardEventType.KEY_RELEASE:
+            if self.control_base_velocity:
+                self._pressed_motion_keys.discard(event.input.name)
         # since no error, we are fine :)
         return True
     
@@ -150,9 +164,14 @@ class Keyboard(DeviceBase):
         """Creates default key binding."""
         self._INPUT_KEY_MAPPING = {
             # forward command
+            "UP": "forward",
+            "DOWN": "backward",
+            "LEFT": "turn left",
+            "RIGHT": "turn right",
             "R": "reset envs",
             "LEFT_BRACKET": "prev_id,[",
             "RIGHT_BRACKET": "next_id,]",
             "SLASH": "lookat,/",
             "PERIOD": "fixed_cam,."
         }
+        self._MOTION_KEYS = {"UP", "DOWN", "LEFT", "RIGHT"}

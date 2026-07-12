@@ -26,6 +26,7 @@ parser.add_argument("--seed", type=int, default=None, help="Seed used for the en
 parser.add_argument("--checkpoint_path", type=str, default=None, help="Relative path to checkpoint file.")
 parser.add_argument("--training_terrain", action="store_true", default=False, help="Use the TronCamp training terrain.")
 parser.add_argument("--debug_spawn_z", action="store_true", default=False, help="Print terrain origin and robot root z diagnostics after environment reset.")
+parser.add_argument("--debug_motion", action="store_true", default=False, help="Print policy commands, actions, and root motion during play.")
 
 # append RSL-RL cli arguments
 cli_args.add_rsl_rl_args(parser)
@@ -187,22 +188,39 @@ def main():
     obs_history = obs_history.flatten(start_dim=1)
     commands = obs_dict.get("commands") 
 
+    keyboard_control = args_cli.task == "Isaac-Limx-SFYG-TRON2A-TronCamp-Keyboard-Play-v0"
     if not args_cli.headless:
         from bipedal_locomotion.utils.keyboard import Keyboard
-        keyboard: Keyboard = Keyboard(env.unwrapped)  # type: ignore
-        gamepad_control_active = False
-        
+        keyboard: Keyboard = Keyboard(env.unwrapped, control_base_velocity=keyboard_control)  # type: ignore
+
     # simulate environment
+    debug_motion_step = 0
     while simulation_app.is_running():
         if not args_cli.headless and keyboard is not None:
             keyboard.look_at()
+            if keyboard_control:
+                commands = keyboard.advance()
         # run everything in inference mode
         with torch.inference_mode():
             # agent stepping
+            debug_command = commands[0, :3].detach().clone() if args_cli.debug_motion else None
             est = encoder(obs_history)
             actions = policy(torch.cat((est, obs, commands), dim=-1).detach())
             # env stepping
             obs_dict, _, _, infos = env.step(actions)
+            debug_motion_step += 1
+            if args_cli.debug_motion and (debug_motion_step <= 10 or debug_motion_step % 60 == 0):
+                robot = env.unwrapped.scene["robot"]
+                root_pos = robot.data.root_pos_w[0]
+                root_lin_vel = robot.data.root_lin_vel_w[0]
+                print(
+                    f"[DEBUG][motion] step={debug_motion_step} "
+                    f"command={debug_command.detach().cpu().tolist()} "
+                    f"action_norm={float(actions[0].norm()):.4f} "
+                    f"root_z={float(root_pos[2]):.4f} "
+                    f"root_vx={float(root_lin_vel[0]):.4f} "
+                    f"root_vz={float(root_lin_vel[2]):.4f}"
+                )
             obs = obs_dict["policy"]
             obs_history = obs_dict.get("obsHistory")
             obs_history = obs_history.flatten(start_dim=1)

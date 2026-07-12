@@ -259,6 +259,16 @@ gym.register(
     },
 )
 
+gym.register(
+    id="Isaac-Limx-SFYG-TRON2A-TronCamp-Keyboard-Play-v0",
+    entry_point="isaaclab.envs:ManagerBasedRLEnv",
+    disable_env_checker=True,
+    kwargs={
+        "env_cfg_entry_point": limx_solefoot_yg_tron2a_env_cfg.SFYG_TRON2A_TronCampKeyboardEnvCfg_PLAY,
+        "rsl_rl_cfg_entry_point": limx_sfyg_tron2a_tron_camp_runner_cfg,
+    },
+)
+
 
 ######################################
 # WFYG_TRON2A Blind Rough Environment

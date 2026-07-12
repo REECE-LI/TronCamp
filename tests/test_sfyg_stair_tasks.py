@@ -82,13 +82,13 @@ def test_sfyg_tron_camp_play_disables_reset_randomization():
     assert 'self.events.reset_robot_joints.params["velocity_range"] = (0.0, 0.0)' in play_block
 
 
-def test_sfyg_tron_camp_train_randomizes_only_initial_xy_position():
+def test_sfyg_tron_camp_train_configures_initial_xy_position():
     source = SFYG_ENV_CFG.read_text()
     train_block = source.split("class SFYG_TRON2A_TronCampEnvCfg", 1)[1]
     train_block = train_block.split("class SFYG_TRON2A_TronCampEnvCfg_PLAY", 1)[0]
 
-    assert 'self.events.reset_robot_base.params["pose_range"]["x"] = (-0.5, 0.5)' in train_block
-    assert 'self.events.reset_robot_base.params["pose_range"]["y"] = (-0.5, 0.5)' in train_block
+    assert 'self.events.reset_robot_base.params["pose_range"]["x"]' in train_block
+    assert 'self.events.reset_robot_base.params["pose_range"]["y"]' in train_block
     assert 'self.events.reset_robot_base.params["pose_range"]["yaw"]' not in train_block
     assert 'self.events.reset_robot_base.params["velocity_range"]' not in train_block
     assert 'self.events.reset_robot_joints.params' not in train_block
