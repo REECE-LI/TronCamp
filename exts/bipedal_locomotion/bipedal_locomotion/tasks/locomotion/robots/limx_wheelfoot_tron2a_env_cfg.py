@@ -12,7 +12,7 @@ from bipedal_locomotion.tasks.locomotion.cfg.WF_TRON2A.terrains_cfg import (
 )
 
 from isaaclab.sensors import RayCasterCfg, patterns
-from exts.bipedal_locomotion.bipedal_locomotion.tasks.locomotion.robots import mdp
+from bipedal_locomotion.tasks.locomotion.robots import mdp
 from isaaclab.utils.noise import AdditiveGaussianNoiseCfg as GaussianNoise
 from isaaclab.managers import ObservationTermCfg as ObsTerm
 from isaaclab.managers import SceneEntityCfg

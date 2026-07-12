@@ -9,7 +9,7 @@ from isaaclab.utils import configclass
 from isaaclab.utils.noise import AdditiveGaussianNoiseCfg as GaussianNoise
 
 from bipedal_locomotion.assets.config.solefoot_yg_tron2a_cfg import SOLEFOOT_YG_TRON2A_CFG
-from exts.bipedal_locomotion.bipedal_locomotion.tasks.locomotion.robots import mdp
+from bipedal_locomotion.tasks.locomotion.robots import mdp
 from bipedal_locomotion.tasks.locomotion.robots.limx_solefoot_tron2a_env_cfg import (
     SF_TRON2A_BaseEnvCfg,
     SF_TRON2A_BaseEnvCfg_PLAY,
