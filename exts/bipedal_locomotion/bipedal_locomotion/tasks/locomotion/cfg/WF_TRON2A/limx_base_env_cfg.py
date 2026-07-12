@@ -18,7 +18,7 @@ from isaaclab.utils import configclass
 from isaaclab.utils.assets import ISAAC_NUCLEUS_DIR, ISAACLAB_NUCLEUS_DIR
 from isaaclab.utils.noise import AdditiveGaussianNoiseCfg as GaussianNoise
 
-from bipedal_locomotion.tasks.locomotion.robots import mdp
+from bipedal_locomotion.tasks.locomotion import mdp
 
 ##################
 # Scene Definition

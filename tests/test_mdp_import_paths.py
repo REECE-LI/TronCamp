@@ -13,3 +13,8 @@ def test_locomotion_configs_do_not_import_through_source_tree_namespace():
     offenders = [path.relative_to(REPO_ROOT) for path in config_files + robot_files if invalid_import in path.read_text()]
 
     assert offenders == []
+
+
+def test_locomotion_mdp_package_uses_the_original_location():
+    assert (LOCOMOTION_ROOT / "mdp" / "__init__.py").is_file()
+    assert not (LOCOMOTION_ROOT / "robots" / "mdp").exists()

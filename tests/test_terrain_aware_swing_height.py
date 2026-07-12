@@ -6,7 +6,7 @@ import torch
 
 
 MODULE = Path(__file__).resolve().parents[1] / (
-    "exts/bipedal_locomotion/bipedal_locomotion/tasks/locomotion/robots/mdp/terrain_aware.py"
+    "exts/bipedal_locomotion/bipedal_locomotion/tasks/locomotion/mdp/terrain_aware.py"
 )
 spec = importlib.util.spec_from_file_location("terrain_aware", MODULE)
 terrain_aware = importlib.util.module_from_spec(spec)
@@ -15,7 +15,7 @@ spec.loader.exec_module(terrain_aware)
 
 def _masked_median():
     rewards = Path(__file__).resolve().parents[1] / (
-        "exts/bipedal_locomotion/bipedal_locomotion/tasks/locomotion/robots/mdp/rewards.py"
+        "exts/bipedal_locomotion/bipedal_locomotion/tasks/locomotion/mdp/rewards.py"
     )
     module = ast.parse(rewards.read_text())
     reward_class = next(
@@ -43,7 +43,7 @@ def test_swing_height_target_is_flat_in_deadband_and_clamped_on_slopes():
 
 def test_terrain_aware_reward_uses_raw_lidar_hits_and_swing_phase_only():
     rewards = Path(__file__).resolve().parents[1] / (
-        "exts/bipedal_locomotion/bipedal_locomotion/tasks/locomotion/robots/mdp/rewards.py"
+        "exts/bipedal_locomotion/bipedal_locomotion/tasks/locomotion/mdp/rewards.py"
     )
     source = rewards.read_text()
 
@@ -58,7 +58,7 @@ def test_terrain_aware_reward_uses_raw_lidar_hits_and_swing_phase_only():
 
 def test_terrain_aware_reward_call_accepts_captured_reward_params():
     rewards = Path(__file__).resolve().parents[1] / (
-        "exts/bipedal_locomotion/bipedal_locomotion/tasks/locomotion/robots/mdp/rewards.py"
+        "exts/bipedal_locomotion/bipedal_locomotion/tasks/locomotion/mdp/rewards.py"
     )
     module = ast.parse(rewards.read_text())
     reward_class = next(
