@@ -388,6 +388,11 @@ class SFYG_TRON2A_TronCampEnvCfg(SFYG_TRON2A_BlindRoughEnvCfg):
         self.events.reset_robot_base.params["pose_range"]["yaw"] = (0.0, 0.0)
         assert self.curriculum.terrain_levels is not None
         self.commands.gait_command.ranges.swing_height = (0.3, 0.3)
+        self.rewards.root_yaw_error = RewTerm(
+            func=mdp.root_yaw_error_l2,
+            weight=-2.0,
+            params={"target_yaw": 0.0, "asset_cfg": SceneEntityCfg("robot")},
+        )
         self.rewards.terrain_aware_swing_height = RewTerm(
             func=mdp.TerrainAwareSwingHeightReward,
             weight=0.5,
@@ -404,6 +409,9 @@ class SFYG_TRON2A_TronCampEnvCfg(SFYG_TRON2A_BlindRoughEnvCfg):
                 "forward_x_range": (0.40, 1.20),
             },
         )
+        self.rewards.gait_reward.weight = 1.2
+        self.rewards.knee_joint_orientation.weight = -0.6
+        self.rewards.orientation_exp_knee.weight = 0.1
 
 
 
@@ -429,6 +437,9 @@ class SFYG_TRON2A_TronCampEnvCfg_PLAY(SFYG_TRON2A_BlindRoughEnvCfg_PLAY):
         self.events.reset_robot_joints.params["position_range"] = (0.0, 0.0)
         self.events.reset_robot_joints.params["velocity_range"] = (0.0, 0.0)
         self.commands.gait_command.ranges.swing_height = (0.3, 0.3)
+        self.rewards.gait_reward.weight = 1.2
+        self.rewards.knee_joint_orientation.weight = -0.6
+        self.rewards.orientation_exp_knee.weight = 0.1
 
 
 @configclass
@@ -458,3 +469,6 @@ class SFYG_TRON2A_TronCampKeyboardEnvCfg_PLAY(SFYG_TRON2A_TronCampEnvCfg_PLAY):
         self.events.reset_robot_joints.params["velocity_range"] = (0.0, 0.0)
         self.events.reset_robot_base.func = mdp.reset_root_state_on_terrain
         self.terminations.time_out = None
+        self.rewards.gait_reward.weight = 1.2
+        self.rewards.knee_joint_orientation.weight = -0.6
+        self.rewards.orientation_exp_knee.weight = 0.1

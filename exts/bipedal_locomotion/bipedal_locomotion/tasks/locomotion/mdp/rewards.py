@@ -27,6 +27,17 @@ def normalize_angle(x):
     return torch.atan2(torch.sin(x), torch.cos(x))
 
 
+def root_yaw_error_l2(
+    env: ManagerBasedRLEnv,
+    target_yaw: float = 0.0,
+    asset_cfg: SceneEntityCfg = SceneEntityCfg("robot"),
+) -> torch.Tensor:
+    """Penalize the root heading error relative to the track-forward direction."""
+    asset: Articulation = env.scene[asset_cfg.name]
+    _, _, yaw = math_utils.euler_xyz_from_quat(asset.data.root_quat_w)
+    return torch.square(normalize_angle(yaw - target_yaw))
+
+
 def is_alive(env: ManagerBasedRLEnv) -> torch.Tensor:
     """Reward for being alive."""
     return (~env.termination_manager.terminated).float()
