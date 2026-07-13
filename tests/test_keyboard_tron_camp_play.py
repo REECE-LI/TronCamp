@@ -23,7 +23,7 @@ def test_keyboard_tron_camp_play_task_uses_one_robot_and_one_track():
     assert "self.scene.num_envs = 1" in keyboard_cfg
     assert "num_rows=1" in keyboard_cfg
     assert "num_cols=1" in keyboard_cfg
-    assert '"x": (0.0, 0.0)' in keyboard_cfg
+    assert '"x": (28.0, 28.0)' in keyboard_cfg
     assert '"y": (0.0, 0.0)' in keyboard_cfg
     assert 'self.events.reset_robot_joints.params["position_range"] = (0.0, 0.0)' in keyboard_cfg
     assert "self.terminations.time_out = None" in keyboard_cfg
@@ -38,6 +38,7 @@ def test_keyboard_maps_arrow_press_and_release_to_base_velocity_command():
     assert '"RIGHT": "turn right"' in source
     assert "KeyboardEventType.KEY_RELEASE" in source
     assert 'get_term("base_velocity").command' in source
+    assert 'command[:, 0] = 1.44 if "UP" in self._pressed_motion_keys' in source
     assert "command[:, 0]" in source
     assert "command[:, 2]" in source
 

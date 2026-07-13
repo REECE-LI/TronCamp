@@ -7,6 +7,63 @@ import isaaclab.utils.math as math_utils
 from isaaclab.assets import Articulation, RigidObject
 from isaaclab.envs import ManagerBasedEnv
 from isaaclab.managers import SceneEntityCfg
+from isaaclab.utils.warp import convert_to_warp_mesh, raycast_mesh
+
+
+_TERRAIN_RAYCAST_CACHE = {}
+
+
+def reset_root_state_on_terrain(
+    env: ManagerBasedEnv,
+    env_ids: torch.Tensor,
+    pose_range: dict[str, tuple[float, float]],
+    velocity_range: dict[str, tuple[float, float]],
+    asset_cfg: SceneEntityCfg = SceneEntityCfg("robot"),
+):
+    """Reset an asset above the actual generated terrain surface at its sampled x/y."""
+    asset: Articulation = env.scene[asset_cfg.name]
+    terrain = env.scene.terrain
+    terrain_generator = getattr(terrain, "terrain_generator", None)
+    if terrain_generator is None:
+        raise RuntimeError("Terrain-aware reset requires a generated terrain mesh.")
+
+    cache_key = id(terrain_generator)
+    if cache_key not in _TERRAIN_RAYCAST_CACHE:
+        mesh = terrain_generator.terrain_mesh
+        _TERRAIN_RAYCAST_CACHE[cache_key] = (
+            convert_to_warp_mesh(mesh.vertices, mesh.faces, device=env.device),
+            float(mesh.vertices[:, 2].max()) + 10.0,
+        )
+    terrain_mesh, ray_start_z = _TERRAIN_RAYCAST_CACHE[cache_key]
+
+    root_states = asset.data.default_root_state[env_ids].clone()
+    pose_ranges = torch.tensor(
+        [pose_range.get(key, (0.0, 0.0)) for key in ["x", "y", "z", "roll", "pitch", "yaw"]],
+        device=asset.device,
+    )
+    pose_samples = math_utils.sample_uniform(pose_ranges[:, 0], pose_ranges[:, 1], (len(env_ids), 6), asset.device)
+    positions = root_states[:, :3] + env.scene.env_origins[env_ids] + pose_samples[:, :3]
+
+    ray_starts = positions.clone()
+    ray_starts[:, 2] = ray_start_z
+    ray_directions = torch.zeros_like(ray_starts)
+    ray_directions[:, 2] = -1.0
+    hit_positions = raycast_mesh(ray_starts, ray_directions, terrain_mesh)[0]
+    if not torch.isfinite(hit_positions).all():
+        raise RuntimeError("Terrain-aware reset raycast did not hit the terrain mesh.")
+    positions[:, 2] = hit_positions[:, 2] + root_states[:, 2]
+
+    orientations_delta = math_utils.quat_from_euler_xyz(pose_samples[:, 3], pose_samples[:, 4], pose_samples[:, 5])
+    orientations = math_utils.quat_mul(root_states[:, 3:7], orientations_delta)
+    velocity_ranges = torch.tensor(
+        [velocity_range.get(key, (0.0, 0.0)) for key in ["x", "y", "z", "roll", "pitch", "yaw"]],
+        device=asset.device,
+    )
+    velocity_samples = math_utils.sample_uniform(
+        velocity_ranges[:, 0], velocity_ranges[:, 1], (len(env_ids), 6), asset.device
+    )
+    asset.write_root_pose_to_sim(torch.cat([positions, orientations], dim=-1), env_ids=env_ids)
+    asset.write_root_velocity_to_sim(root_states[:, 7:13] + velocity_samples, env_ids=env_ids)
 
 def prepare_quantity_for_tron(
     env: ManagerBasedEnv,

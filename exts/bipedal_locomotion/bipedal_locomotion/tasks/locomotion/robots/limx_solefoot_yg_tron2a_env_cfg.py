@@ -176,7 +176,7 @@ def _enable_arm_control(self):
     )
     self.rewards.arm_body_com_damping = RewTerm(
         func=mdp.projected_com_distance_velocity_l2,
-        weight=-0.5,
+        weight=-1.2,
         params={
             "moving_body_cfg": SceneEntityCfg("robot", body_names=SFYG_ARM_LINKS),
             "reference_body_cfg": SceneEntityCfg("robot", body_names=SFYG_LEG_TORSO_LINKS),
@@ -185,7 +185,7 @@ def _enable_arm_control(self):
     )
     self.rewards.angular_momentum_stability = RewTerm(
         func=mdp.AngularMomentumStabilityPenalty,
-        weight=-1.0e-4,
+        weight=-5.0e-4,
         params={
             "body_cfg": SceneEntityCfg("robot", body_names=SFYG_LEG_TORSO_LINKS),
             "arm_cfg": SceneEntityCfg("robot", body_names=SFYG_ARM_LINKS),
@@ -375,7 +375,8 @@ class SFYG_TRON2A_TronCampEnvCfg(SFYG_TRON2A_BlindRoughEnvCfg):
     def __post_init__(self):
         super().__post_init__()
         _apply_tron_camp_terrain(self)
-        self.events.reset_robot_base.params["pose_range"]["x"] = (0.0, 50.0)
+        self.events.reset_robot_base.func = mdp.reset_root_state_on_terrain
+        self.events.reset_robot_base.params["pose_range"]["x"] = (0.0, 40.0)
         self.events.reset_robot_base.params["pose_range"]["y"] = (-0.5, 0.5)
         self.commands.base_velocity.heading_command = False
         self.commands.base_velocity.rel_heading_envs = 0.0
@@ -412,34 +413,6 @@ class SFYG_TRON2A_TronCampEnvCfg_PLAY(SFYG_TRON2A_BlindRoughEnvCfg_PLAY):
         super().__post_init__()
         _apply_tron_camp_terrain(self)
 
-        # self.events.reset_robot_base.params["pose_range"] = {
-        #     "x": (0.0, 0.0),
-        #     "y": (0.0, 0.0),
-        #     "yaw": (0.0, 0.0),
-        # }
-        # self.events.reset_robot_base.params["velocity_range"] = {
-        #     "x": (0.0, 0.0),
-        #     "y": (0.0, 0.0),
-        #     "z": (0.0, 0.0),
-        #     "roll": (0.0, 0.0),
-        #     "pitch": (0.0, 0.0),
-        #     "yaw": (0.0, 0.0),
-        # }
-        # self.events.reset_robot_joints.params["position_range"] = (0.0, 0.0)
-        # self.events.reset_robot_joints.params["velocity_range"] = (0.0, 0.0)
-        self.commands.gait_command.ranges.swing_height = (0.3, 0.3)
-
-
-@configclass
-class SFYG_TRON2A_TronCampKeyboardEnvCfg_PLAY(SFYG_TRON2A_TronCampEnvCfg_PLAY):
-    def __post_init__(self):
-        super().__post_init__()
-
-        self.scene.num_envs = 1
-        self.scene.terrain.terrain_generator = self.scene.terrain.terrain_generator.replace(
-            num_rows=1,
-            num_cols=1,
-        )
         self.events.reset_robot_base.params["pose_range"] = {
             "x": (0.0, 0.0),
             "y": (0.0, 0.0),
@@ -455,4 +428,33 @@ class SFYG_TRON2A_TronCampKeyboardEnvCfg_PLAY(SFYG_TRON2A_TronCampEnvCfg_PLAY):
         }
         self.events.reset_robot_joints.params["position_range"] = (0.0, 0.0)
         self.events.reset_robot_joints.params["velocity_range"] = (0.0, 0.0)
+        self.commands.gait_command.ranges.swing_height = (0.3, 0.3)
+
+
+@configclass
+class SFYG_TRON2A_TronCampKeyboardEnvCfg_PLAY(SFYG_TRON2A_TronCampEnvCfg_PLAY):
+    def __post_init__(self):
+        super().__post_init__()
+
+        self.scene.num_envs = 1
+        self.scene.terrain.terrain_generator = self.scene.terrain.terrain_generator.replace(
+            num_rows=1,
+            num_cols=1,
+        )
+        self.events.reset_robot_base.params["pose_range"] = {
+            "x": (28.0, 28.0),
+            "y": (0.0, 0.0),
+            "yaw": (0.0, 0.0),
+        }
+        self.events.reset_robot_base.params["velocity_range"] = {
+            "x": (0.0, 0.0),
+            "y": (0.0, 0.0),
+            "z": (0.0, 0.0),
+            "roll": (0.0, 0.0),
+            "pitch": (0.0, 0.0),
+            "yaw": (0.0, 0.0),
+        }
+        self.events.reset_robot_joints.params["position_range"] = (0.0, 0.0)
+        self.events.reset_robot_joints.params["velocity_range"] = (0.0, 0.0)
+        self.events.reset_robot_base.func = mdp.reset_root_state_on_terrain
         self.terminations.time_out = None

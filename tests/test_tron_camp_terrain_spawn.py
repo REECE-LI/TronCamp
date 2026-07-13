@@ -1,0 +1,21 @@
+from pathlib import Path
+
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+EVENTS = REPO_ROOT / "exts/bipedal_locomotion/bipedal_locomotion/tasks/locomotion/mdp/events.py"
+SFYG_CFG = REPO_ROOT / "exts/bipedal_locomotion/bipedal_locomotion/tasks/locomotion/robots/limx_solefoot_yg_tron2a_env_cfg.py"
+
+
+def test_tron_camp_resets_root_above_raycast_terrain_height():
+    events_source = EVENTS.read_text()
+    cfg_source = SFYG_CFG.read_text()
+
+    assert "def reset_root_state_on_terrain(" in events_source
+    assert "raycast_mesh(" in events_source
+    assert "hit_positions[:, 2] + root_states[:, 2]" in events_source
+
+    train_block = cfg_source.split("class SFYG_TRON2A_TronCampEnvCfg", 1)[1]
+    train_block = train_block.split("class SFYG_TRON2A_TronCampEnvCfg_PLAY", 1)[0]
+    keyboard_block = cfg_source.split("class SFYG_TRON2A_TronCampKeyboardEnvCfg_PLAY", 1)[1]
+    assert "self.events.reset_robot_base.func = mdp.reset_root_state_on_terrain" in train_block
+    assert "self.events.reset_robot_base.func = mdp.reset_root_state_on_terrain" in keyboard_block
