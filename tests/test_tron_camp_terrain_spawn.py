@@ -31,3 +31,14 @@ def test_tron_camp_training_penalizes_base_yaw_error():
     assert "def root_yaw_error_l2(" in rewards_source
     assert "self.rewards.root_yaw_error = RewTerm(" in train_block
     assert "func=mdp.root_yaw_error_l2" in train_block
+
+
+def test_tron_camp_uses_stair_tracking_and_base_regulation_weights():
+    cfg_source = SFYG_CFG.read_text()
+    train_block = cfg_source.split("class SFYG_TRON2A_TronCampEnvCfg", 1)[1]
+    train_block = train_block.split("class SFYG_TRON2A_TronCampEnvCfg_PLAY", 1)[0]
+
+    assert "self.rewards.track_lin_vel_xy.weight = 2.0" in train_block
+    assert "self.rewards.track_ang_vel_z.weight = 1.5" in train_block
+    assert "self.rewards.lin_vel_z.weight = -1.0" in train_block
+    assert "self.rewards.flat_orientation.weight = -2.5" in train_block

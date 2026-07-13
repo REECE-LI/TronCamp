@@ -23,7 +23,7 @@ def test_keyboard_tron_camp_play_task_uses_one_robot_and_one_track():
     assert "self.scene.num_envs = 1" in keyboard_cfg
     assert "num_rows=1" in keyboard_cfg
     assert "num_cols=1" in keyboard_cfg
-    assert '"x": (28.0, 28.0)' in keyboard_cfg
+    assert '"x": (1.0, 1.0)' in keyboard_cfg
     assert '"y": (0.0, 0.0)' in keyboard_cfg
     assert 'self.events.reset_robot_joints.params["position_range"] = (0.0, 0.0)' in keyboard_cfg
     assert "self.terminations.time_out = None" in keyboard_cfg
