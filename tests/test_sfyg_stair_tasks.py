@@ -9,6 +9,18 @@ SFYG_ENV_CFG = (
     / "exts/bipedal_locomotion/bipedal_locomotion/tasks/locomotion/robots/limx_solefoot_yg_tron2a_env_cfg.py"
 )
 SF_ENV_CFG = REPO_ROOT / "exts/bipedal_locomotion/bipedal_locomotion/tasks/locomotion/robots/limx_solefoot_tron2a_env_cfg.py"
+SFYG_BASE_ENV_CFG = (
+    REPO_ROOT
+    / "exts/bipedal_locomotion/bipedal_locomotion/tasks/locomotion/cfg/SF_TRON2A/limx_base_env_cfg.py"
+)
+
+
+def test_all_sfyg_tasks_use_thirty_second_episodes():
+    source = SFYG_BASE_ENV_CFG.read_text()
+
+    assert "self.episode_length_s = 30.0" in source
+    assert "self.decimation = 4" in source
+    assert "self.sim.dt = 0.005" in source
 
 
 def test_sfyg_stair_tasks_are_registered_with_stair_runner():
@@ -127,6 +139,25 @@ def test_sfyg_stair_cfgs_use_valid_swing_height_command():
     assert "self.commands.gait_command.ranges.swing_height" in stair_play_block
     assert "swing_Aheight" not in stair_block
     assert "swing_Aheight" not in stair_play_block
+
+
+def test_sfyg_stair_cfgs_use_the_tron_camp_spawn_height():
+    source = SFYG_ENV_CFG.read_text()
+    stair_block = source.split("class SFYG_TRON2A_BlindStairEnvCfg", 1)[1]
+    stair_block = stair_block.split("class SFYG_TRON2A_BlindStairEnvCfg_PLAY", 1)[0]
+    stair_play_block = source.split("class SFYG_TRON2A_BlindStairEnvCfg_PLAY", 1)[1]
+    stair_play_block = stair_play_block.split("############################", 1)[0]
+
+    assert "self.scene.robot.init_state.pos = (0.0, 0.0, 0.966)" in stair_block
+    assert "self.scene.robot.init_state.pos = (0.0, 0.0, 0.966)" in stair_play_block
+
+
+def test_all_sfyg_train_and_play_variants_share_the_tron_camp_spawn_height():
+    source = SFYG_ENV_CFG.read_text()
+    arm_control_block = source.split("def _enable_arm_control(self):", 1)[1]
+    arm_control_block = arm_control_block.split("def _exclude_arm_from_events_and_rewards", 1)[0]
+
+    assert "self.scene.robot.init_state.pos = (0.0, 0.0, 0.966)" in arm_control_block
 
 
 def test_sf_stair_cfg_uses_existing_sf_reward_names():

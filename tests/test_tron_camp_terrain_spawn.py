@@ -42,3 +42,20 @@ def test_tron_camp_uses_stair_tracking_and_base_regulation_weights():
     assert "self.rewards.track_ang_vel_z.weight = 1.5" in train_block
     assert "self.rewards.lin_vel_z.weight = -1.0" in train_block
     assert "self.rewards.flat_orientation.weight = -2.5" in train_block
+
+
+def test_tron_camp_uses_terrain_relative_height_and_progress_rewards():
+    rewards_source = REWARDS.read_text()
+    cfg_source = SFYG_CFG.read_text()
+    train_block = cfg_source.split("class SFYG_TRON2A_TronCampEnvCfg", 1)[1]
+    train_block = train_block.split("class SFYG_TRON2A_TronCampEnvCfg_PLAY", 1)[0]
+
+    assert "def base_height_above_terrain_l1(" in rewards_source
+    assert "def forward_velocity_positive(" in rewards_source
+    assert 'self.rewards.gait_reward.params["tracking_contacts_shaped_height"] = 0.0' in train_block
+    assert "self.rewards.base_height.func = mdp.base_height_above_terrain_l1" in train_block
+    assert "self.rewards.forward_progress = RewTerm(" in train_block
+    assert '"local_radius": 3.0' in train_block
+    assert '"command_name": "base_velocity"' in train_block
+    assert "self.rewards.action_smoothness.weight = -0.003" in train_block
+    assert "self.rewards.action_rate_l2.weight = -0.005" in train_block

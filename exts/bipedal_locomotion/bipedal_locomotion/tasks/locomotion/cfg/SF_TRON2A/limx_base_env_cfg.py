@@ -509,7 +509,7 @@ class SF_TRON2A_EnvCfg(ManagerBasedRLEnvCfg):
     def __post_init__(self):
         """Post initialization"""
         self.decimation = 4
-        self.episode_length_s = 20.0
+        self.episode_length_s = 30.0
         self.sim.render_interval = 2 * self.decimation
         # simulation settings
         self.sim.dt = 0.005

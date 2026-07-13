@@ -38,6 +38,36 @@ def root_yaw_error_l2(
     return torch.square(normalize_angle(yaw - target_yaw))
 
 
+def base_height_above_terrain_l1(
+    env: ManagerBasedRLEnv,
+    target_height: float,
+    sensor_cfg: SceneEntityCfg,
+    local_radius: float = 3.0,
+    asset_cfg: SceneEntityCfg = SceneEntityCfg("robot"),
+) -> torch.Tensor:
+    """Penalize root clearance from nearby terrain rather than world height."""
+    asset: Articulation = env.scene[asset_cfg.name]
+    sensor: RayCaster = env.scene.sensors[sensor_cfg.name]
+    hits = sensor.data.ray_hits_w
+    distance_xy = torch.linalg.vector_norm(hits[..., :2] - asset.data.root_pos_w[:, None, :2], dim=-1)
+    valid = torch.isfinite(hits).all(dim=-1) & (distance_xy <= local_radius)
+    local_ground = torch.nanmedian(hits[..., 2].masked_fill(~valid, float("nan")), dim=1).values
+    local_ground = torch.where(torch.isfinite(local_ground), local_ground, asset.data.root_pos_w[:, 2] - target_height)
+    return torch.abs((asset.data.root_pos_w[:, 2] - local_ground) - target_height)
+
+
+def forward_velocity_positive(
+    env: ManagerBasedRLEnv,
+    command_name: str,
+    asset_cfg: SceneEntityCfg = SceneEntityCfg("robot"),
+) -> torch.Tensor:
+    """Reward forward progress up to the commanded speed without encouraging overspeed."""
+    asset: Articulation = env.scene[asset_cfg.name]
+    forward_velocity = torch.clamp(asset.data.root_lin_vel_b[:, 0], min=0.0)
+    commanded_velocity = torch.clamp(env.command_manager.get_command(command_name)[:, 0], min=0.0)
+    return torch.minimum(forward_velocity, commanded_velocity)
+
+
 def is_alive(env: ManagerBasedRLEnv) -> torch.Tensor:
     """Reward for being alive."""
     return (~env.termination_manager.terminated).float()

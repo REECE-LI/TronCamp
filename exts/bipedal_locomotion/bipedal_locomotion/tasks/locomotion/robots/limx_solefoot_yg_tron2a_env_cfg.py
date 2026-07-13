@@ -142,6 +142,7 @@ def _set_joint_obs_terms_to_controlled_joints(self):
 
 def _enable_arm_control(self):
     """Expose the 6 arm joints to the policy while keeping the gripper locked."""
+    self.scene.robot.init_state.pos = (0.0, 0.0, 0.966)
     self.actions.joint_pos.joint_names = SFYG_CONTROLLED_JOINTS
     self.actions.joint_pos.scale = SFYG_ACTION_SCALE
     self.actions.joint_pos.preserve_order = True
@@ -342,6 +343,7 @@ class SFYG_TRON2A_BlindStairEnvCfg(SF_TRON2A_BlindStairEnvCfg):
     def __post_init__(self):
         super().__post_init__()
         self.scene.robot = SOLEFOOT_YG_TRON2A_CFG.replace(prim_path="{ENV_REGEX_NS}/Robot")
+        self.scene.robot.init_state.pos = (0.0, 0.0, 0.966)
         _exclude_arm_from_events_and_rewards(self)
         _enable_arm_control(self)
         _enable_lidar_observations(self)
@@ -356,6 +358,7 @@ class SFYG_TRON2A_BlindStairEnvCfg_PLAY(SF_TRON2A_BlindStairEnvCfg_PLAY):
     def __post_init__(self):
         super().__post_init__()
         self.scene.robot = SOLEFOOT_YG_TRON2A_CFG.replace(prim_path="{ENV_REGEX_NS}/Robot")
+        self.scene.robot.init_state.pos = (0.0, 0.0, 0.966)
         _exclude_arm_from_events_and_rewards(self)
         _enable_arm_control(self)
         _enable_lidar_observations(self)
@@ -376,8 +379,8 @@ class SFYG_TRON2A_TronCampEnvCfg(SFYG_TRON2A_BlindRoughEnvCfg):
         super().__post_init__()
         _apply_tron_camp_terrain(self)
         self.events.reset_robot_base.func = mdp.reset_root_state_on_terrain
-        self.events.reset_robot_base.params["pose_range"]["x"] = (-0.5, 40.0)
-        self.events.reset_robot_base.params["pose_range"]["y"] = (-1.0, 1.5)
+        self.events.reset_robot_base.params["pose_range"]["x"] = (-0.1, 30.0)
+        self.events.reset_robot_base.params["pose_range"]["y"] = (-1.0, 1.0)
         self.commands.base_velocity.heading_command = False
         self.commands.base_velocity.rel_heading_envs = 0.0
         self.commands.base_velocity.rel_standing_envs = 0.0
@@ -392,6 +395,21 @@ class SFYG_TRON2A_TronCampEnvCfg(SFYG_TRON2A_BlindRoughEnvCfg):
         self.rewards.track_ang_vel_z.weight = 1.5
         self.rewards.lin_vel_z.weight = -1.0
         self.rewards.flat_orientation.weight = -2.5
+        self.rewards.gait_reward.params["tracking_contacts_shaped_height"] = 0.0
+        self.rewards.base_height.func = mdp.base_height_above_terrain_l1
+        self.rewards.base_height.params = {
+            "target_height": 0.7,
+            "sensor_cfg": SceneEntityCfg("height_scanner"),
+            "local_radius": 3.0,
+            "asset_cfg": SceneEntityCfg("robot"),
+        }
+        self.rewards.forward_progress = RewTerm(
+            func=mdp.forward_velocity_positive,
+            weight=0.5,
+            params={"command_name": "base_velocity", "asset_cfg": SceneEntityCfg("robot")},
+        )
+        self.rewards.action_smoothness.weight = -0.003
+        self.rewards.action_rate_l2.weight = -0.005
         self.rewards.root_yaw_error = RewTerm(
             func=mdp.root_yaw_error_l2,
             weight=-2.0,
