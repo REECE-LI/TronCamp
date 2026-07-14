@@ -241,6 +241,8 @@ def make_training_terrain_cfg(
             vertical_scale=0.005,
             slope_threshold=0.75,
             use_cache=False,
+            curriculum=True,
+            difficulty_range=(0.0, 1.0),
             sub_terrains={"track": track},
         ),
         max_init_terrain_level=0,

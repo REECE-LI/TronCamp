@@ -68,11 +68,12 @@ SFYG_ACTION_SCALE = {joint_name: 0.25 for joint_name in SFYG_LEG_POLICY_JOINTS}
 SFYG_ACTION_SCALE.update({joint_name: 0.15 for joint_name in SFYG_ARM_JOINTS})
 SFYG_ARM_POWER_WEIGHT = {joint_name: 0.1 for joint_name in SFYG_ARM_JOINTS}
 
-# Downward-facing LiDAR height scan for terrain perception.
-SFYG_LIDAR_CHANNELS = 16
-SFYG_LIDAR_HORIZONTAL_RES = 10.0
-SFYG_LIDAR_VERTICAL_FOV = (-30.0, -5.0)
+# Official Fairy96 geometry; observations are deterministically compressed to 16x36.
+SFYG_LIDAR_CHANNELS = 96
+SFYG_LIDAR_HORIZONTAL_RES = 1.0
+SFYG_LIDAR_VERTICAL_FOV = (-16.0, 16.0)
 SFYG_LIDAR_HORIZONTAL_FOV = (-180.0, 180.0)
+SFYG_LIDAR_MAX_DISTANCE = 30.0
 
 
 def _apply_tron_camp_terrain(self):
@@ -90,14 +91,14 @@ def _lidar_height_obs_term(enable_noise: bool):
     params = {"sensor_cfg": SceneEntityCfg("height_scanner")}
     if enable_noise:
         return ObsTerm(
-            func=mdp.height_scan,
+            func=mdp.compact_fairy96_height_scan,
             params=params,
             noise=GaussianNoise(mean=0.0, std=0.01),
             clip=(-2.0, 2.0),
             scale=1.0,
         )
     return ObsTerm(
-        func=mdp.height_scan,
+        func=mdp.compact_fairy96_height_scan,
         params=params,
         clip=(-2.0, 2.0),
         scale=1.0,
@@ -108,7 +109,7 @@ def _enable_lidar_observations(self):
     """Enable a compact LiDAR height scan for SFYG rough-terrain policies."""
     self.scene.height_scanner = RayCasterCfg(
         prim_path="{ENV_REGEX_NS}/Robot/base_Link",
-        ray_alignment="yaw",
+        ray_alignment="base",
         offset=RayCasterCfg.OffsetCfg(pos=(0.18058, 0.0, 0.23876)),
         pattern_cfg=patterns.LidarPatternCfg(
             channels=SFYG_LIDAR_CHANNELS,
@@ -116,13 +117,13 @@ def _enable_lidar_observations(self):
             horizontal_fov_range=SFYG_LIDAR_HORIZONTAL_FOV,
             horizontal_res=SFYG_LIDAR_HORIZONTAL_RES,
         ),
-        max_distance=20.0,
+        max_distance=SFYG_LIDAR_MAX_DISTANCE,
         debug_vis=False,
         mesh_prim_paths=["/World/ground"],
     )
     self.observations.policy.heights = _lidar_height_obs_term(enable_noise=True)
     self.observations.critic.heights = _lidar_height_obs_term(enable_noise=False)
-    self.scene.height_scanner.update_period = self.decimation * self.sim.dt
+    self.scene.height_scanner.update_period = 0.1
 
 
 def _set_joint_obs_terms_to_controlled_joints(self):

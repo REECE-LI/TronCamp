@@ -10,8 +10,21 @@ from isaaclab.managers.manager_base import ManagerTermBase
 from isaaclab.managers.manager_term_cfg import ObservationTermCfg
 from isaaclab.sensors import Camera, ContactSensor, Imu, RayCaster, RayCasterCamera, TiledCamera
 
+from bipedal_locomotion.utils.fairy96 import compact_fairy96_height_values
+
 if TYPE_CHECKING:
     from isaaclab.envs import ManagerBasedEnv, ManagerBasedRLEnv
+
+
+def compact_fairy96_height_scan(
+    env: ManagerBasedEnv,
+    sensor_cfg: SceneEntityCfg,
+    offset: float = 0.5,
+) -> torch.Tensor:
+    """Return the official Fairy96 height scan in the policy's compact 16x36 layout."""
+    sensor: RayCaster = env.scene.sensors[sensor_cfg.name]
+    height_values = sensor.data.pos_w[:, 2].unsqueeze(1) - sensor.data.ray_hits_w[..., 2] - offset
+    return compact_fairy96_height_values(height_values)
 
 
 def robot_joint_torque(env: ManagerBasedEnv, asset_cfg: SceneEntityCfg = SceneEntityCfg("robot")) -> torch.Tensor:

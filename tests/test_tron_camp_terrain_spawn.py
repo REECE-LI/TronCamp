@@ -5,6 +5,16 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 EVENTS = REPO_ROOT / "exts/bipedal_locomotion/bipedal_locomotion/tasks/locomotion/mdp/events.py"
 REWARDS = REPO_ROOT / "exts/bipedal_locomotion/bipedal_locomotion/tasks/locomotion/mdp/rewards.py"
 SFYG_CFG = REPO_ROOT / "exts/bipedal_locomotion/bipedal_locomotion/tasks/locomotion/robots/limx_solefoot_yg_tron2a_env_cfg.py"
+MIXED_TERRAIN = REPO_ROOT / "training_terrain/mixed_terrain.py"
+
+
+def test_tron_camp_mixed_terrain_uses_ordered_difficulty_curriculum():
+    source = MIXED_TERRAIN.read_text()
+    generator_block = source.split("terrain_generator=TerrainGeneratorCfg(", 1)[1]
+    generator_block = generator_block.split("),\n        max_init_terrain_level", 1)[0]
+
+    assert "curriculum=True" in generator_block
+    assert "difficulty_range=(0.0, 1.0)" in generator_block
 
 
 def test_tron_camp_resets_root_above_raycast_terrain_height():
