@@ -41,19 +41,19 @@ def test_swing_height_target_is_flat_in_deadband_and_clamped_on_slopes():
     assert torch.allclose(targets, torch.tensor([0.18, 0.30, 0.30, 0.30, 0.45, 0.45]))
 
 
-def test_terrain_aware_reward_uses_raw_lidar_hits_and_swing_phase_only():
+def test_terrain_aware_reward_uses_temporal_ground_queries_and_swing_phase_only():
     rewards = Path(__file__).resolve().parents[1] / (
         "exts/bipedal_locomotion/bipedal_locomotion/tasks/locomotion/mdp/rewards.py"
     )
     source = rewards.read_text()
 
     assert "class TerrainAwareSwingHeightReward(ManagerTermBase):" in source
-    assert "ray_hits_w" in source
+    assert "get_fairy96_ground_estimator" in source
     assert "terrain_aware_swing_height_target" in source
     assert "swing_mask" in source
     assert "local_ground_height" in source
-    assert "heading_quat[:, None, :].expand(-1, self.sensor.data.ray_hits_w.shape[1], -1)" in source
     assert "heading_quat[:, None, :].expand(-1, feet_pos_w.shape[1], -1)" in source
+    assert "landing_ground_height - local_ground_height" in source
 
 
 def test_terrain_aware_reward_call_accepts_captured_reward_params():
@@ -77,8 +77,16 @@ def test_terrain_aware_reward_call_accepts_captured_reward_params():
         "max_height",
         "deadband",
         "height_sigma",
-        "near_x_range",
-        "forward_x_range",
+        "base_target_height",
+        "query_radius",
+        "landing_distance",
+        "nearest_k",
+        "cache_frames",
+        "channels",
+        "horizontal_points",
+        "downward_channels",
+        "forward_azimuth_deg",
+        "azimuth_samples",
     ]
     assert call_method.args.kwarg is None
 
@@ -113,3 +121,16 @@ def test_masked_median_ignores_excluded_values():
 
     assert torch.equal(low_excluded, high_excluded)
     assert torch.equal(low_excluded, torch.tensor([20.0]))
+
+
+def test_curriculum_masks_ignore_spawn_offset_and_invalid_baselines():
+    move_up, move_down = terrain_aware.terrain_level_move_masks(
+        torch.tensor([0.0, 41.0, 2.0, 50.0]),
+        torch.tensor([True, True, True, False]),
+        torch.tensor([1.0, 1.0, 1.0, 1.0]),
+        terrain_length=80.0,
+        max_episode_length_s=30.0,
+    )
+
+    assert torch.equal(move_up, torch.tensor([False, True, False, False]))
+    assert torch.equal(move_down, torch.tensor([True, False, True, False]))

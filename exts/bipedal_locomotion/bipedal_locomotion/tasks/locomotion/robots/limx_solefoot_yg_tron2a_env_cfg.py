@@ -1,3 +1,4 @@
+import math
 import sys
 from pathlib import Path
 
@@ -127,7 +128,24 @@ def _enable_lidar_observations(self):
 
 
 def _enable_terrain_aware_swing_height_reward(self):
-    """Replace the world-frame gait height term with terrain-relative clearance."""
+    """Use one temporal Fairy96 ground estimator for base and swing clearance."""
+    cache_params = {
+        "cache_frames": 80,
+        "channels": SFYG_LIDAR_CHANNELS,
+        "horizontal_points": 360,
+        "downward_channels": 3,
+        "forward_azimuth_deg": 10.0,
+        "azimuth_samples": 6,
+    }
+    self.rewards.base_height.func = mdp.Fairy96TerrainRelativeBaseHeightReward
+    self.rewards.base_height.params = {
+        "target_height": 0.7,
+        "sensor_cfg": SceneEntityCfg("height_scanner"),
+        "asset_cfg": SceneEntityCfg("robot"),
+        "query_radius": 0.30,
+        "nearest_k": 8,
+        **cache_params,
+    }
     self.rewards.gait_reward.params["tracking_contacts_shaped_height"] = 0.0
     self.rewards.terrain_aware_swing_height = RewTerm(
         func=mdp.TerrainAwareSwingHeightReward,
@@ -141,10 +159,57 @@ def _enable_terrain_aware_swing_height_reward(self):
             "max_height": 0.45,
             "deadband": 0.02,
             "height_sigma": 0.01,
-            "near_x_range": (-0.20, 0.20),
-            "forward_x_range": (0.40, 1.20),
+            "base_target_height": 0.7,
+            "query_radius": 0.25,
+            "landing_distance": 0.35,
+            "nearest_k": 8,
+            **cache_params,
         },
     )
+
+
+def _configure_stair_task(self):
+    """Apply task semantics shared by Stair train and play."""
+    _enable_terrain_aware_swing_height_reward(self)
+    self.commands.base_velocity.ranges.lin_vel_x = (0.5, 1.0)
+    self.commands.base_velocity.ranges.lin_vel_y = (0.0, 0.0)
+    self.commands.base_velocity.ranges.ang_vel_z = (-math.pi / 6, math.pi / 6)
+    self.commands.gait_command.ranges.swing_height = (0.3, 0.3)
+    self.rewards.gait_reward.weight = 1.2
+    self.rewards.knee_joint_orientation.weight = -0.6
+    self.rewards.orientation_exp_knee.weight = 0.1
+
+
+def _configure_tron_camp_task(self):
+    """Apply task semantics shared by TronCamp train and play."""
+    _enable_terrain_aware_swing_height_reward(self)
+    self.commands.base_velocity.heading_command = False
+    self.commands.base_velocity.rel_heading_envs = 0.0
+    self.commands.base_velocity.rel_standing_envs = 0.0
+    self.commands.base_velocity.ranges.lin_vel_x = (0.5, 1.5)
+    self.commands.base_velocity.ranges.lin_vel_y = (0.0, 0.0)
+    self.commands.base_velocity.ranges.ang_vel_z = (0.0, 0.0)
+    self.commands.base_velocity.ranges.heading = (0.0, 0.0)
+    self.commands.gait_command.ranges.swing_height = (0.3, 0.3)
+    self.rewards.track_lin_vel_xy.weight = 2.0
+    self.rewards.track_ang_vel_z.weight = 1.5
+    self.rewards.lin_vel_z.weight = -1.0
+    self.rewards.flat_orientation.weight = -2.5
+    self.rewards.forward_progress = RewTerm(
+        func=mdp.forward_velocity_positive,
+        weight=0.5,
+        params={"command_name": "base_velocity", "asset_cfg": SceneEntityCfg("robot")},
+    )
+    self.rewards.action_smoothness.weight = -0.003
+    self.rewards.action_rate_l2.weight = -0.005
+    self.rewards.root_yaw_error = RewTerm(
+        func=mdp.root_yaw_error_l2,
+        weight=-2.0,
+        params={"target_yaw": 0.0, "asset_cfg": SceneEntityCfg("robot")},
+    )
+    self.rewards.gait_reward.weight = 1.2
+    self.rewards.knee_joint_orientation.weight = -0.6
+    self.rewards.orientation_exp_knee.weight = 0.1
 
 
 def _set_joint_obs_terms_to_controlled_joints(self):
@@ -369,11 +434,7 @@ class SFYG_TRON2A_BlindStairEnvCfg(SF_TRON2A_BlindStairEnvCfg):
         _exclude_arm_from_events_and_rewards(self)
         _enable_arm_control(self)
         _enable_lidar_observations(self)
-        _enable_terrain_aware_swing_height_reward(self)
-        self.commands.gait_command.ranges.swing_height = (0.3, 0.3)
-        self.rewards.gait_reward.weight = 1.2
-        self.rewards.knee_joint_orientation.weight = -0.6
-        self.rewards.orientation_exp_knee.weight = 0.1
+        _configure_stair_task(self)
 
 
 @configclass
@@ -385,11 +446,18 @@ class SFYG_TRON2A_BlindStairEnvCfg_PLAY(SF_TRON2A_BlindStairEnvCfg_PLAY):
         _exclude_arm_from_events_and_rewards(self)
         _enable_arm_control(self)
         _enable_lidar_observations(self)
-        _enable_terrain_aware_swing_height_reward(self)
-        self.commands.gait_command.ranges.swing_height = (0.3, 0.3)
-        self.rewards.gait_reward.weight = 1.2
-        self.rewards.knee_joint_orientation.weight = -0.6
-        self.rewards.orientation_exp_knee.weight = 0.1
+        _configure_stair_task(self)
+        self.curriculum.terrain_levels = None
+        self.events.reset_robot_base.params["pose_range"] = {
+            "x": (0.0, 0.0),
+            "y": (0.0, 0.0),
+            "yaw": (0.0, 0.0),
+        }
+        self.events.reset_robot_base.params["velocity_range"] = {
+            key: (0.0, 0.0) for key in ("x", "y", "z", "roll", "pitch", "yaw")
+        }
+        self.events.reset_robot_joints.params["position_range"] = (0.0, 0.0)
+        self.events.reset_robot_joints.params["velocity_range"] = (0.0, 0.0)
 
 
 ############################
@@ -405,59 +473,10 @@ class SFYG_TRON2A_TronCampEnvCfg(SFYG_TRON2A_BlindRoughEnvCfg):
         self.events.reset_robot_base.func = mdp.reset_root_state_on_terrain
         self.events.reset_robot_base.params["pose_range"]["x"] = (-0.1, 30.0)
         self.events.reset_robot_base.params["pose_range"]["y"] = (-1.0, 1.0)
-        self.commands.base_velocity.heading_command = False
-        self.commands.base_velocity.rel_heading_envs = 0.0
-        self.commands.base_velocity.rel_standing_envs = 0.0
-        self.commands.base_velocity.ranges.lin_vel_x = (0.5, 1.5)
-        self.commands.base_velocity.ranges.lin_vel_y = (0.0, 0.0)
-        self.commands.base_velocity.ranges.ang_vel_z = (0.0, 0.0)
-        self.commands.base_velocity.ranges.heading = (0.0, 0.0)
         self.events.reset_robot_base.params["pose_range"]["yaw"] = (0.0, 0.0)
         assert self.curriculum.terrain_levels is not None
-        self.commands.gait_command.ranges.swing_height = (0.3, 0.3)
-        self.rewards.track_lin_vel_xy.weight = 2.0
-        self.rewards.track_ang_vel_z.weight = 1.5
-        self.rewards.lin_vel_z.weight = -1.0
-        self.rewards.flat_orientation.weight = -2.5
-        self.rewards.gait_reward.params["tracking_contacts_shaped_height"] = 0.0
-        self.rewards.base_height.func = mdp.base_height_above_terrain_l1
-        self.rewards.base_height.params = {
-            "target_height": 0.7,
-            "sensor_cfg": SceneEntityCfg("height_scanner"),
-            "local_radius": 3.0,
-            "asset_cfg": SceneEntityCfg("robot"),
-        }
-        self.rewards.forward_progress = RewTerm(
-            func=mdp.forward_velocity_positive,
-            weight=0.5,
-            params={"command_name": "base_velocity", "asset_cfg": SceneEntityCfg("robot")},
-        )
-        self.rewards.action_smoothness.weight = -0.003
-        self.rewards.action_rate_l2.weight = -0.005
-        self.rewards.root_yaw_error = RewTerm(
-            func=mdp.root_yaw_error_l2,
-            weight=-2.0,
-            params={"target_yaw": 0.0, "asset_cfg": SceneEntityCfg("robot")},
-        )
-        self.rewards.terrain_aware_swing_height = RewTerm(
-            func=mdp.TerrainAwareSwingHeightReward,
-            weight=0.5,
-            params={
-                "sensor_cfg": SceneEntityCfg("height_scanner"),
-                "asset_cfg": SceneEntityCfg("robot", body_names="ankle_pitch_.*"),
-                "command_name": "gait_command",
-                "nominal_height": 0.30,
-                "min_height": 0.18,
-                "max_height": 0.45,
-                "deadband": 0.02,
-                "height_sigma": 0.01,
-                "near_x_range": (-0.20, 0.20),
-                "forward_x_range": (0.40, 1.20),
-            },
-        )
-        self.rewards.gait_reward.weight = 1.2
-        self.rewards.knee_joint_orientation.weight = -0.6
-        self.rewards.orientation_exp_knee.weight = 0.1
+        self.curriculum.terrain_levels.func = mdp.tron_camp_terrain_levels_vel
+        _configure_tron_camp_task(self)
 
 
 
@@ -466,6 +485,9 @@ class SFYG_TRON2A_TronCampEnvCfg_PLAY(SFYG_TRON2A_BlindRoughEnvCfg_PLAY):
     def __post_init__(self):
         super().__post_init__()
         _apply_tron_camp_terrain(self)
+        self.events.reset_robot_base.func = mdp.reset_root_state_on_terrain
+        self.curriculum.terrain_levels = None
+        _configure_tron_camp_task(self)
 
         self.events.reset_robot_base.params["pose_range"] = {
             "x": (0.0, 0.0),
@@ -482,13 +504,6 @@ class SFYG_TRON2A_TronCampEnvCfg_PLAY(SFYG_TRON2A_BlindRoughEnvCfg_PLAY):
         }
         self.events.reset_robot_joints.params["position_range"] = (0.0, 0.0)
         self.events.reset_robot_joints.params["velocity_range"] = (0.0, 0.0)
-        self.commands.gait_command.ranges.swing_height = (0.3, 0.3)
-        # The legacy gait height term compares foot world-Z against the swing-height
-        # command.  That is not a terrain-relative clearance on TronCamp.
-        self.rewards.gait_reward.params["tracking_contacts_shaped_height"] = 0.0
-        self.rewards.gait_reward.weight = 1.2
-        self.rewards.knee_joint_orientation.weight = -0.6
-        self.rewards.orientation_exp_knee.weight = 0.1
 
 
 @configclass

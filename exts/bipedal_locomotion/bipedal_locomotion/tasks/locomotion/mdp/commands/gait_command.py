@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import torch
+from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 from isaaclab.managers import CommandTerm
@@ -38,6 +39,16 @@ class GaitCommand(CommandTerm):
         self.stand_still_flag = torch.zeros(self.num_envs, device=self.device)
         # create metrics dictionary for logging
         self.metrics = {}
+
+    def reset(self, env_ids: Sequence[int] | None = None) -> dict[str, float]:
+        """Reset commands and restart the gait clock for the selected environments."""
+        resolved_env_ids = (
+            torch.arange(self.num_envs, device=self.device, dtype=torch.long) if env_ids is None else env_ids
+        )
+        extras = super().reset(env_ids=resolved_env_ids)
+        self.gait_indices[resolved_env_ids] = 0.0
+        self.stand_still_flag[resolved_env_ids] = False
+        return extras
 
     def __str__(self) -> str:
         """Return a string representation of the command generator."""

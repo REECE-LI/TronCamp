@@ -107,17 +107,20 @@ def test_sfyg_tron_camp_train_is_forward_only_and_uses_terrain_curriculum_reward
     source = SFYG_ENV_CFG.read_text()
     train_block = source.split("class SFYG_TRON2A_TronCampEnvCfg", 1)[1]
     train_block = train_block.split("class SFYG_TRON2A_TronCampEnvCfg_PLAY", 1)[0]
+    task_helper = source.split("def _configure_tron_camp_task", 1)[1]
+    task_helper = task_helper.split("def _set_joint_obs_terms_to_controlled_joints", 1)[0]
 
-    assert "lin_vel_x = (0.5, 1.5)" in train_block
-    assert "lin_vel_y = (0.0, 0.0)" in train_block
-    assert "ang_vel_z = (0.0, 0.0)" in train_block
-    assert "heading_command = False" in train_block
-    assert "rel_heading_envs = 0.0" in train_block
-    assert "rel_standing_envs = 0.0" in train_block
+    assert "lin_vel_x = (0.5, 1.5)" in task_helper
+    assert "lin_vel_y = (0.0, 0.0)" in task_helper
+    assert "ang_vel_z = (0.0, 0.0)" in task_helper
+    assert "heading_command = False" in task_helper
+    assert "rel_heading_envs = 0.0" in task_helper
+    assert "rel_standing_envs = 0.0" in task_helper
     assert 'params["pose_range"]["yaw"] = (0.0, 0.0)' in train_block
     assert "self.curriculum.terrain_levels is not None" in train_block
-    assert "terrain_aware_swing_height = RewTerm(" in train_block
-    assert "func=mdp.TerrainAwareSwingHeightReward" in train_block
+    assert "self.curriculum.terrain_levels.func = mdp.tron_camp_terrain_levels_vel" in train_block
+    assert "_configure_tron_camp_task(self)" in train_block
+    assert "_enable_terrain_aware_swing_height_reward(self)" in task_helper
 
 
 def test_sfyg_stair_cfgs_enable_lidar_observations():
@@ -144,8 +147,12 @@ def test_sfyg_stair_cfgs_use_valid_swing_height_command():
     stair_block = stair_block.split("class SFYG_TRON2A_BlindStairEnvCfg_PLAY", 1)[0]
     stair_play_block = source.split("class SFYG_TRON2A_BlindStairEnvCfg_PLAY", 1)[1]
 
-    assert "self.commands.gait_command.ranges.swing_height" in stair_block
-    assert "self.commands.gait_command.ranges.swing_height" in stair_play_block
+    helper_block = source.split("def _configure_stair_task", 1)[1]
+    helper_block = helper_block.split("def _configure_tron_camp_task", 1)[0]
+
+    assert "self.commands.gait_command.ranges.swing_height" in helper_block
+    assert "_configure_stair_task(self)" in stair_block
+    assert "_configure_stair_task(self)" in stair_play_block
     assert "swing_Aheight" not in stair_block
     assert "swing_Aheight" not in stair_play_block
 
@@ -161,8 +168,27 @@ def test_sfyg_stair_cfgs_use_terrain_relative_swing_height_reward():
 
     assert 'self.rewards.gait_reward.params["tracking_contacts_shaped_height"] = 0.0' in helper_block
     assert "func=mdp.TerrainAwareSwingHeightReward" in helper_block
-    assert "_enable_terrain_aware_swing_height_reward(self)" in stair_block
-    assert "_enable_terrain_aware_swing_height_reward(self)" in stair_play_block
+    assert "_configure_stair_task(self)" in stair_block
+    assert "_configure_stair_task(self)" in stair_play_block
+
+
+def test_sfyg_stair_cfgs_use_terrain_relative_base_height_reward():
+    source = SFYG_ENV_CFG.read_text()
+    stair_block = source.split("class SFYG_TRON2A_BlindStairEnvCfg", 1)[1]
+    stair_block = stair_block.split("class SFYG_TRON2A_BlindStairEnvCfg_PLAY", 1)[0]
+    stair_play_block = source.split("class SFYG_TRON2A_BlindStairEnvCfg_PLAY", 1)[1]
+    stair_play_block = stair_play_block.split("############################", 1)[0]
+
+    helper_block = source.split("def _enable_terrain_aware_swing_height_reward", 1)[1]
+    helper_block = helper_block.split("def _configure_stair_task", 1)[0]
+
+    assert "mdp.Fairy96TerrainRelativeBaseHeightReward" in helper_block
+    assert '"target_height": 0.7' in helper_block
+    assert '"sensor_cfg": SceneEntityCfg("height_scanner")' in helper_block
+    assert '"query_radius": 0.30' in helper_block
+    assert '"cache_frames": 80' in helper_block
+    assert "_configure_stair_task(self)" in stair_block
+    assert "_configure_stair_task(self)" in stair_play_block
 
 
 def test_sfyg_stair_cfgs_use_the_tron_camp_spawn_height():

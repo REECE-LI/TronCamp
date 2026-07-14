@@ -65,6 +65,14 @@ def reset_root_state_on_terrain(
     asset.write_root_pose_to_sim(torch.cat([positions, orientations], dim=-1), env_ids=env_ids)
     asset.write_root_velocity_to_sim(root_states[:, 7:13] + velocity_samples, env_ids=env_ids)
 
+    # Curriculum is evaluated before reset events.  Persist the final sampled
+    # spawn position so the next reset measures only motion from this episode.
+    if not hasattr(env, "_terrain_episode_start_xy"):
+        env._terrain_episode_start_xy = torch.zeros(env.num_envs, 2, device=asset.device)
+        env._terrain_episode_start_valid = torch.zeros(env.num_envs, dtype=torch.bool, device=asset.device)
+    env._terrain_episode_start_xy[env_ids] = positions[:, :2]
+    env._terrain_episode_start_valid[env_ids] = True
+
 def prepare_quantity_for_tron(
     env: ManagerBasedEnv,
     env_ids: torch.Tensor | None,

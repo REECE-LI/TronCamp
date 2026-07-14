@@ -16,6 +16,7 @@ from isaaclab.managers import ManagerTermBase, SceneEntityCfg
 from isaaclab.sensors import ContactSensor, RayCaster
 import isaaclab.utils.math as math_utils
 from bipedal_locomotion.utils.math import CubicSpline
+from bipedal_locomotion.tasks.locomotion.mdp.fairy96_ground import get_fairy96_ground_estimator
 from bipedal_locomotion.tasks.locomotion.mdp.terrain_aware import terrain_aware_swing_height_target
 
 if TYPE_CHECKING:
@@ -54,6 +55,55 @@ def base_height_above_terrain_l1(
     local_ground = torch.nanmedian(hits[..., 2].masked_fill(~valid, float("nan")), dim=1).values
     local_ground = torch.where(torch.isfinite(local_ground), local_ground, asset.data.root_pos_w[:, 2] - target_height)
     return torch.abs((asset.data.root_pos_w[:, 2] - local_ground) - target_height)
+
+
+class Fairy96TerrainRelativeBaseHeightReward(ManagerTermBase):
+    """Penalize base-clearance error using the shared temporal Fairy96 ground map."""
+
+    def __init__(self, cfg: RewardTermCfg, env: ManagerBasedRLEnv):
+        super().__init__(cfg, env)
+        self.asset: Articulation = env.scene[cfg.params["asset_cfg"].name]
+        self.target_height = float(cfg.params["target_height"])
+        self.query_radius = float(cfg.params["query_radius"])
+        self.nearest_k = int(cfg.params["nearest_k"])
+        self.estimator = get_fairy96_ground_estimator(
+            env,
+            cfg.params["sensor_cfg"].name,
+            cache_frames=int(cfg.params["cache_frames"]),
+            channels=int(cfg.params["channels"]),
+            horizontal_points=int(cfg.params["horizontal_points"]),
+            downward_channels=int(cfg.params["downward_channels"]),
+            forward_azimuth_deg=float(cfg.params["forward_azimuth_deg"]),
+            azimuth_samples=int(cfg.params["azimuth_samples"]),
+        )
+
+    def reset(self, env_ids=None):
+        self.estimator.reset(env_ids)
+
+    def __call__(
+        self,
+        env: ManagerBasedRLEnv,
+        target_height,
+        sensor_cfg,
+        asset_cfg,
+        query_radius,
+        nearest_k,
+        cache_frames,
+        channels,
+        horizontal_points,
+        downward_channels,
+        forward_azimuth_deg,
+        azimuth_samples,
+    ) -> torch.Tensor:
+        predicted_ground = self.asset.data.root_pos_w[:, 2] - self.target_height
+        local_ground, _ = self.estimator.query(
+            self.asset.data.root_pos_w[:, :2],
+            predicted_ground,
+            radius=self.query_radius,
+            nearest_k=self.nearest_k,
+        )
+        clearance = self.asset.data.root_pos_w[:, 2] - local_ground.squeeze(1)
+        return torch.abs(clearance - self.target_height)
 
 
 def forward_velocity_positive(
@@ -1029,13 +1079,12 @@ action_smoothness_penalty = ActionSmoothnessPenaltyWrapper()
 
 
 class TerrainAwareSwingHeightReward(ManagerTermBase):
-    """Reward swing-foot clearance relative to raw LiDAR terrain heights."""
+    """Reward swing-foot clearance using the shared temporal Fairy96 ground map."""
 
     def __init__(self, cfg: RewardTermCfg, env: ManagerBasedRLEnv):
         super().__init__(cfg, env)
         self.sensor_cfg = cfg.params["sensor_cfg"]
         self.asset_cfg = cfg.params["asset_cfg"]
-        self.sensor: RayCaster = env.scene.sensors[self.sensor_cfg.name]
         self.asset: Articulation = env.scene[self.asset_cfg.name]
         self.command_name = cfg.params["command_name"]
         self.nominal_height = float(cfg.params["nominal_height"])
@@ -1043,14 +1092,29 @@ class TerrainAwareSwingHeightReward(ManagerTermBase):
         self.max_height = float(cfg.params["max_height"])
         self.deadband = float(cfg.params["deadband"])
         self.height_sigma = float(cfg.params["height_sigma"])
-        self.near_x_range = cfg.params["near_x_range"]
-        self.forward_x_range = cfg.params["forward_x_range"]
+        self.base_target_height = float(cfg.params["base_target_height"])
+        self.query_radius = float(cfg.params["query_radius"])
+        self.landing_distance = float(cfg.params["landing_distance"])
+        self.nearest_k = int(cfg.params["nearest_k"])
+        self.estimator = get_fairy96_ground_estimator(
+            env,
+            self.sensor_cfg.name,
+            cache_frames=int(cfg.params["cache_frames"]),
+            channels=int(cfg.params["channels"]),
+            horizontal_points=int(cfg.params["horizontal_points"]),
+            downward_channels=int(cfg.params["downward_channels"]),
+            forward_azimuth_deg=float(cfg.params["forward_azimuth_deg"]),
+            azimuth_samples=int(cfg.params["azimuth_samples"]),
+        )
 
     @staticmethod
     def masked_median(values: torch.Tensor, mask: torch.Tensor, fallback: torch.Tensor) -> torch.Tensor:
         """Return a masked median, using the near-ground value for empty patches."""
         median = torch.nanmedian(values.masked_fill(~mask, float("nan")), dim=-1).values
         return torch.where(mask.any(dim=-1), median, fallback)
+
+    def reset(self, env_ids=None):
+        self.estimator.reset(env_ids)
 
     def __call__(
         self,
@@ -1063,43 +1127,45 @@ class TerrainAwareSwingHeightReward(ManagerTermBase):
         max_height,
         deadband,
         height_sigma,
-        near_x_range,
-        forward_x_range,
+        base_target_height,
+        query_radius,
+        landing_distance,
+        nearest_k,
+        cache_frames,
+        channels,
+        horizontal_points,
+        downward_channels,
+        forward_azimuth_deg,
+        azimuth_samples,
     ) -> torch.Tensor:
         heading_quat = math_utils.yaw_quat(self.asset.data.root_quat_w)
-        hits_b = math_utils.quat_apply_inverse(
-            heading_quat[:, None, :].expand(-1, self.sensor.data.ray_hits_w.shape[1], -1),
-            self.sensor.data.ray_hits_w - self.asset.data.root_pos_w.unsqueeze(1),
+        feet_pos_w = self.asset.data.body_pos_w[:, self.asset_cfg.body_ids]
+        forward_b = torch.zeros_like(feet_pos_w)
+        forward_b[..., 0] = self.landing_distance
+        forward_w = math_utils.quat_apply(
+            heading_quat[:, None, :].expand(-1, feet_pos_w.shape[1], -1), forward_b
         )
-        near_x_min, near_x_max = self.near_x_range
-        forward_x_min, forward_x_max = self.forward_x_range
-        valid_hits = torch.isfinite(hits_b).all(dim=-1)
-        near_mask = valid_hits & (hits_b[..., 0] >= near_x_min) & (hits_b[..., 0] <= near_x_max)
-        forward_mask = valid_hits & (hits_b[..., 0] >= forward_x_min) & (hits_b[..., 0] <= forward_x_max)
-        near_height = self.masked_median(hits_b[..., 2], near_mask, torch.zeros_like(hits_b[:, 0, 2]))
-        forward_height = self.masked_median(hits_b[..., 2], forward_mask, near_height)
+        landing_xy = feet_pos_w[..., :2] + forward_w[..., :2]
+        queries_xy = torch.cat([feet_pos_w[..., :2], landing_xy], dim=1)
+        predicted_ground = (self.asset.data.root_pos_w[:, 2] - self.base_target_height).unsqueeze(1)
+        predicted_ground = predicted_ground.expand(-1, queries_xy.shape[1])
+        ground_height, _ = self.estimator.query(
+            queries_xy,
+            predicted_ground,
+            radius=self.query_radius,
+            nearest_k=self.nearest_k,
+        )
+        num_feet = feet_pos_w.shape[1]
+        local_ground_height = ground_height[:, :num_feet]
+        landing_ground_height = ground_height[:, num_feet:]
         target_clearance = terrain_aware_swing_height_target(
-            forward_height - near_height,
+            landing_ground_height - local_ground_height,
             nominal_height=self.nominal_height,
             min_height=self.min_height,
             max_height=self.max_height,
             deadband=self.deadband,
         )
-
-        feet_pos_w = self.asset.data.body_pos_w[:, self.asset_cfg.body_ids]
-        feet_pos_b = math_utils.quat_apply_inverse(
-            heading_quat[:, None, :].expand(-1, feet_pos_w.shape[1], -1),
-            feet_pos_w - self.asset.data.root_pos_w.unsqueeze(1),
-        )
-        foot_distances = torch.linalg.vector_norm(
-            hits_b[:, None, :, :2] - feet_pos_b[:, :, None, :2], dim=-1
-        ).masked_fill(~near_mask[:, None, :], float("inf"))
-        nearest_ray = foot_distances.argmin(dim=-1)
-        local_ground_height = hits_b[..., 2].gather(1, nearest_ray)
-        local_ground_height = torch.where(
-            near_mask.any(dim=-1, keepdim=True), local_ground_height, near_height.unsqueeze(1)
-        )
-        foot_clearance = feet_pos_b[..., 2] - local_ground_height
+        foot_clearance = feet_pos_w[..., 2] - local_ground_height
 
         gait_params = env.command_manager.get_command(self.command_name)
         gait_indices = env.command_manager.get_term(self.command_name).gait_indices
@@ -1112,7 +1178,7 @@ class TerrainAwareSwingHeightReward(ManagerTermBase):
         swing_mask = foot_phase > durations.unsqueeze(1)
         normalized_swing_phase = (foot_phase - durations.unsqueeze(1)) / (1.0 - durations.unsqueeze(1))
         swing_arc = torch.sin(torch.pi * normalized_swing_phase).clamp_min(0.0)
-        swing_reward = torch.exp(-((foot_clearance - target_clearance.unsqueeze(1) * swing_arc) ** 2) / self.height_sigma)
+        swing_reward = torch.exp(-((foot_clearance - target_clearance * swing_arc) ** 2) / self.height_sigma)
         swing_reward = swing_reward * swing_mask
         return swing_reward.sum(dim=1) / swing_mask.sum(dim=1).clamp_min(1)
 
