@@ -69,3 +69,11 @@ def test_tron_camp_uses_terrain_relative_height_and_progress_rewards():
     assert '"command_name": "base_velocity"' in train_block
     assert "self.rewards.action_smoothness.weight = -0.003" in train_block
     assert "self.rewards.action_rate_l2.weight = -0.005" in train_block
+
+
+def test_tron_camp_play_disables_world_frame_gait_height_reward():
+    cfg_source = SFYG_CFG.read_text()
+    play_block = cfg_source.split("class SFYG_TRON2A_TronCampEnvCfg_PLAY", 1)[1]
+    play_block = play_block.split("class SFYG_TRON2A_TronCampKeyboardEnvCfg_PLAY", 1)[0]
+
+    assert 'self.rewards.gait_reward.params["tracking_contacts_shaped_height"] = 0.0' in play_block

@@ -117,6 +117,12 @@ class SFYG_TRON2ARoughPPORunnerCfg(SF_TRON2AFlatPPORunnerCfg):
 class SFYG_TRON2AStairPPORunnerCfg(SF_TRON2AFlatPPORunnerCfg):
     experiment_name = "sfyg_tron_2a_stair"
 
+    def __post_init__(self):
+        # Fine-tuning starts from a converged Rough policy.  Match the Rough
+        # checkpoint's final learning-rate scale instead of restarting at 1e-3.
+        self.algorithm.learning_rate = 5.0e-5
+        self.algorithm.est_learning_rate = 5.0e-5
+
 
 @configclass
 class SFYG_TRON2ATronCampPPORunnerCfg(SF_TRON2AFlatPPORunnerCfg):

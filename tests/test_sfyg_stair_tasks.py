@@ -46,6 +46,15 @@ def test_sfyg_stair_runner_uses_separate_experiment_name():
     assert "limx_sfyg_tron2a_blind_stair_runner_cfg = SFYG_TRON2AStairPPORunnerCfg()" in robots_source
 
 
+def test_sfyg_stair_runner_uses_transfer_learning_rates():
+    agent_source = AGENT_CFG.read_text()
+    stair_block = agent_source.split("class SFYG_TRON2AStairPPORunnerCfg", 1)[1]
+    stair_block = stair_block.split("class SFYG_TRON2ATronCampPPORunnerCfg", 1)[0]
+
+    assert "self.algorithm.learning_rate = 5.0e-5" in stair_block
+    assert "self.algorithm.est_learning_rate = 5.0e-5" in stair_block
+
+
 def test_sfyg_tron_camp_tasks_are_registered_with_dedicated_runner():
     source = ROBOTS_INIT.read_text()
 
@@ -139,6 +148,21 @@ def test_sfyg_stair_cfgs_use_valid_swing_height_command():
     assert "self.commands.gait_command.ranges.swing_height" in stair_play_block
     assert "swing_Aheight" not in stair_block
     assert "swing_Aheight" not in stair_play_block
+
+
+def test_sfyg_stair_cfgs_use_terrain_relative_swing_height_reward():
+    source = SFYG_ENV_CFG.read_text()
+    helper_block = source.split("def _enable_terrain_aware_swing_height_reward", 1)[1]
+    helper_block = helper_block.split("def _set_joint_obs_terms_to_controlled_joints", 1)[0]
+    stair_block = source.split("class SFYG_TRON2A_BlindStairEnvCfg", 1)[1]
+    stair_block = stair_block.split("class SFYG_TRON2A_BlindStairEnvCfg_PLAY", 1)[0]
+    stair_play_block = source.split("class SFYG_TRON2A_BlindStairEnvCfg_PLAY", 1)[1]
+    stair_play_block = stair_play_block.split("############################", 1)[0]
+
+    assert 'self.rewards.gait_reward.params["tracking_contacts_shaped_height"] = 0.0' in helper_block
+    assert "func=mdp.TerrainAwareSwingHeightReward" in helper_block
+    assert "_enable_terrain_aware_swing_height_reward(self)" in stair_block
+    assert "_enable_terrain_aware_swing_height_reward(self)" in stair_play_block
 
 
 def test_sfyg_stair_cfgs_use_the_tron_camp_spawn_height():

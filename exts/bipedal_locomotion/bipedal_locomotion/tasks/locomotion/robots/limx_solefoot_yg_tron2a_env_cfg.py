@@ -126,6 +126,27 @@ def _enable_lidar_observations(self):
     self.scene.height_scanner.update_period = 0.1
 
 
+def _enable_terrain_aware_swing_height_reward(self):
+    """Replace the world-frame gait height term with terrain-relative clearance."""
+    self.rewards.gait_reward.params["tracking_contacts_shaped_height"] = 0.0
+    self.rewards.terrain_aware_swing_height = RewTerm(
+        func=mdp.TerrainAwareSwingHeightReward,
+        weight=0.5,
+        params={
+            "sensor_cfg": SceneEntityCfg("height_scanner"),
+            "asset_cfg": SceneEntityCfg("robot", body_names="ankle_pitch_.*"),
+            "command_name": "gait_command",
+            "nominal_height": 0.30,
+            "min_height": 0.18,
+            "max_height": 0.45,
+            "deadband": 0.02,
+            "height_sigma": 0.01,
+            "near_x_range": (-0.20, 0.20),
+            "forward_x_range": (0.40, 1.20),
+        },
+    )
+
+
 def _set_joint_obs_terms_to_controlled_joints(self):
     """Make policy/history/critic joint obs match the SFYG action joint order."""
     for group_name in ("policy", "obsHistory", "critic"):
@@ -348,6 +369,7 @@ class SFYG_TRON2A_BlindStairEnvCfg(SF_TRON2A_BlindStairEnvCfg):
         _exclude_arm_from_events_and_rewards(self)
         _enable_arm_control(self)
         _enable_lidar_observations(self)
+        _enable_terrain_aware_swing_height_reward(self)
         self.commands.gait_command.ranges.swing_height = (0.3, 0.3)
         self.rewards.gait_reward.weight = 1.2
         self.rewards.knee_joint_orientation.weight = -0.6
@@ -363,6 +385,7 @@ class SFYG_TRON2A_BlindStairEnvCfg_PLAY(SF_TRON2A_BlindStairEnvCfg_PLAY):
         _exclude_arm_from_events_and_rewards(self)
         _enable_arm_control(self)
         _enable_lidar_observations(self)
+        _enable_terrain_aware_swing_height_reward(self)
         self.commands.gait_command.ranges.swing_height = (0.3, 0.3)
         self.rewards.gait_reward.weight = 1.2
         self.rewards.knee_joint_orientation.weight = -0.6
@@ -460,6 +483,9 @@ class SFYG_TRON2A_TronCampEnvCfg_PLAY(SFYG_TRON2A_BlindRoughEnvCfg_PLAY):
         self.events.reset_robot_joints.params["position_range"] = (0.0, 0.0)
         self.events.reset_robot_joints.params["velocity_range"] = (0.0, 0.0)
         self.commands.gait_command.ranges.swing_height = (0.3, 0.3)
+        # The legacy gait height term compares foot world-Z against the swing-height
+        # command.  That is not a terrain-relative clearance on TronCamp.
+        self.rewards.gait_reward.params["tracking_contacts_shaped_height"] = 0.0
         self.rewards.gait_reward.weight = 1.2
         self.rewards.knee_joint_orientation.weight = -0.6
         self.rewards.orientation_exp_knee.weight = 0.1
