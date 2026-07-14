@@ -128,6 +128,12 @@ class SFYG_TRON2AStairPPORunnerCfg(SF_TRON2AFlatPPORunnerCfg):
 class SFYG_TRON2ATronCampPPORunnerCfg(SF_TRON2AFlatPPORunnerCfg):
     experiment_name = "sfyg_tron_2a_tron_camp"
 
+    def __post_init__(self):
+        # TronCamp is fine-tuned from a converged SFYG Rough policy.  Starting
+        # again at 1e-3 causes a large policy update immediately after loading.
+        self.algorithm.learning_rate = 5.0e-5
+        self.algorithm.est_learning_rate = 5.0e-5
+
 
 @configclass
 class WFYG_TRON2ARoughPPORunnerCfg(WF_TRON2AFlatPPORunnerCfg):

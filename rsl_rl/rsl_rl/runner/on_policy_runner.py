@@ -241,7 +241,7 @@ class OnPolicyRunner:
             if self.log_dir is not None:
                 self.log(locals())
             if it % self.save_interval == 0:
-                self.save(os.path.join(self.log_dir, "model_{}.pt".format(it)))
+                self.save(os.path.join(self.log_dir, "model_{}.pt".format(it)), iteration=it)
             ep_infos.clear()
 
         self.current_learning_iteration += num_learning_iterations
@@ -357,13 +357,15 @@ class OnPolicyRunner:
         )
         print(log_string)
 
-    def save(self, path, infos=None):
+    def save(self, path, infos=None, iteration=None):
+        if iteration is None:
+            iteration = self.current_learning_iteration
         torch.save(
             {
                 "model_state_dict": self.alg.actor_critic.state_dict(),
                 "encoder_state_dict": self.alg.encoder.state_dict(),
                 "optimizer_state_dict": self.alg.optimizer.state_dict(),
-                "iter": self.current_learning_iteration,
+                "iter": iteration,
                 "infos": infos,
             },
             path,

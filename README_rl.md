@@ -60,7 +60,23 @@ python scripts/rsl_rl/train.py --task Isaac-Limx-SFYG-TRON2A-TronCamp-v0 --num_e
 
 Rough 地形定义见 [cfg/SF_TRON2A/terrains_cfg.py](exts/bipedal_locomotion/bipedal_locomotion/tasks/locomotion/cfg/SF_TRON2A/terrains_cfg.py) / [cfg/WF_TRON2A/terrains_cfg.py](exts/bipedal_locomotion/bipedal_locomotion/tasks/locomotion/cfg/WF_TRON2A/terrains_cfg.py) 中的 `BLIND_ROUGH_TERRAINS_CFG`（10×16 网格、curriculum on、难度 0~1）。YG 变体复用 SF / WF 的 rough 地形，但仍按 [YG 变体设计](#yg-变体设计) 屏蔽 arm/gripper 的随机化与限位惩罚。
 
-TronCamp 地形定义见 [training_terrain/tron_camp_training_terrain.py](training_terrain/tron_camp_training_terrain.py)，task 内直接加载 `TRON_CAMP_TRAINING_TERRAIN_CFG`。SFYG TronCamp task 保持 rough task 的 LiDAR / arm control / gait 配置，但 robot 初始高度保持 SFYG 默认的相对地形 origin 高度 `0.85`；TronCamp 起始 origin z 约为 `0.05`，因此初始 world root z 约为 `0.90`。日志路径为 `logs/rsl_rl/sfyg_tron_2a_tron_camp/`。
+TronCamp 地形定义见 [training_terrain/tron_camp_training_terrain.py](training_terrain/tron_camp_training_terrain.py)，task 内直接加载 `TRON_CAMP_TRAINING_TERRAIN_CFG`。SFYG TronCamp task 保持 rough task 的 LiDAR、arm control、gait 配置和相同的观测/动作维度，并将 robot 相对地形 origin 的初始高度设为 `0.966`。日志路径为 `logs/rsl_rl/sfyg_tron_2a_tron_camp/`。
+
+### 从 SFYG Rough 迁移到 TronCamp
+
+Rough 与 TronCamp 的网络结构一致，可以直接加载 Rough checkpoint 做微调。TronCamp 默认学习率为 `5e-5`，加载策略和 encoder 权重，但有意重置 optimizer：
+
+```bash
+python scripts/rsl_rl/train.py \
+    --task Isaac-Limx-SFYG-TRON2A-TronCamp-v0 \
+    --num_envs 4096 --headless \
+    --resume True \
+    --checkpoint_path logs/rsl_rl/sfyg_tron_2a_rough/2026-07-14_22-25-44/model_4000.pt \
+    --max_iterations 3000 \
+    --run_name from_rough_4000
+```
+
+新 checkpoint 会写入 `logs/rsl_rl/sfyg_tron_2a_tron_camp/<timestamp>_from_rough_4000/`，不会修改 Rough run。
 
 常用选项：
 
@@ -99,9 +115,10 @@ python scripts/rsl_rl/train.py \
 
 注意事项：
 
-1. **task ID 必须与原 run 一致**，否则 obs/action 维度对不上 load 会失败。只改奖励权重之类**不影响维度**的可以续跑。
+1. 同 task 严格续训最稳妥；跨 task 迁移时必须保证策略、critic、encoder 的输入输出维度一致。SFYG Rough → SFYG TronCamp 已满足这一条件。
 2. resume 会在 `logs/rsl_rl/<experiment_name>/` 下**新建一个 timestamp 子目录**写新 log，不覆盖原 run 文件。
-3. 想再训 N 个 iter：`--max_iterations` 是**上限不是增量**——原来训到 1500、想再训 1000，传 `--max_iterations 2500`。
+3. `--max_iterations N` 在当前 runner 中表示**本次再训练 N 个 iteration**，不是总迭代上限。
+4. 2026-07-15 之前生成的 checkpoint 存在 `iter` 元数据始终为 0 的问题，但模型和 encoder 权重有效；加载它们会从 iteration 0 重新编号。新生成的周期 checkpoint 已修复该元数据。
 
 ## Play / 部署预演
 
