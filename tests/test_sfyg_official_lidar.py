@@ -54,8 +54,15 @@ def test_compactor_selects_distinct_official_vertical_channels():
 
     assert compact.shape == (1, 576)
     assert len(set(fairy96.COMPACT_VERTICAL_INDICES)) == 16
-    expected = source.reshape(1, 96, 360)[:, fairy96.COMPACT_VERTICAL_INDICES, ::10].reshape(1, 576)
+    expected = source.reshape(1, 96, 360)[:, fairy96.COMPACT_VERTICAL_INDICES][
+        :, :, fairy96.COMPACT_HORIZONTAL_INDICES
+    ].reshape(1, 576)
     torch.testing.assert_close(compact, expected)
+
+    assert len(fairy96.COMPACT_HORIZONTAL_INDICES) == 36
+    assert fairy96.COMPACT_HORIZONTAL_INDICES[0] == 90
+    assert fairy96.COMPACT_HORIZONTAL_INDICES[-1] == 265
+    assert 180 in fairy96.COMPACT_HORIZONTAL_INDICES
 
 
 @pytest.mark.skipif(not FAIRY96_UTIL.is_file(), reason="Fairy96 compactor not implemented")
@@ -64,5 +71,5 @@ def test_training_and_submission_use_identical_lidar_indices():
     solution = _load_module(SOLUTION, "solution_index_module")
 
     assert solution._VERTICAL_INDICES == fairy96.COMPACT_VERTICAL_INDICES
-    assert solution._HORIZONTAL_STRIDE == fairy96.COMPACT_HORIZONTAL_STRIDE
+    assert solution._HORIZONTAL_INDICES == fairy96.COMPACT_HORIZONTAL_INDICES
     assert "def compact_fairy96_height_scan(" in OBSERVATIONS.read_text()

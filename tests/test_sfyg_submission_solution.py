@@ -71,7 +71,8 @@ def test_lidar_is_resampled_to_training_layout(solution_module):
     source_angles = torch.linspace(-16.0, 16.0, 96)
     target_angles = torch.linspace(-16.0, -5.0, 16)
     vertical_indices = torch.argmin(torch.abs(target_angles[:, None] - source_angles[None, :]), dim=1)
-    expected = (channels[:, vertical_indices] + azimuths[:, :, ::10]).reshape(1, 576)
+    horizontal_indices = torch.arange(90, 270, 5)
+    expected = (channels[:, vertical_indices] + azimuths[:, :, horizontal_indices]).reshape(1, 576)
     torch.testing.assert_close(compact, expected)
 
 

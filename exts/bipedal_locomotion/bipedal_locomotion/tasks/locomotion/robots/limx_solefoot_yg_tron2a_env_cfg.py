@@ -273,18 +273,31 @@ def _enable_arm_control(self):
     )
     self.rewards.angular_momentum_stability = RewTerm(
         func=mdp.AngularMomentumStabilityPenalty,
-        weight=-5.0e-4,
+        weight=-1.0e-4,
         params={
             "body_cfg": SceneEntityCfg("robot", body_names=SFYG_LEG_TORSO_LINKS),
             "arm_cfg": SceneEntityCfg("robot", body_names=SFYG_ARM_LINKS),
             "component_weights": {
-                "body_momentum": 0.8,
-                "body_momentum_rate": 0.06,
-                "arm_momentum": 0.8,
-                "arm_momentum_rate": 0.06,
-                "total_momentum": 0.8,
-                "total_momentum_rate": 0.06,
+                "body_momentum": 0.9,
+                "body_momentum_rate": 0.02,
+                "arm_momentum": 0.9,
+                "arm_momentum_rate": 0.04,
+                "total_momentum": 0.9,
+                "total_momentum_rate": 0.03,
             },
+        },
+    )
+
+
+def _enable_arm_com_height_soft_limit(self):
+    """Limit excessive upward arm extension without penalizing the nominal pose."""
+    self.rewards.arm_com_height = RewTerm(
+        func=mdp.relative_com_height_soft_limit_l2,
+        weight=-2.0,
+        params={
+            "moving_body_cfg": SceneEntityCfg("robot", body_names=SFYG_ARM_LINKS),
+            "reference_body_cfg": SceneEntityCfg("robot", body_names=SFYG_LEG_TORSO_LINKS),
+            "max_relative_height": 0.65,
         },
     )
 
@@ -381,6 +394,7 @@ class SFYG_TRON2A_BlindRoughEnvCfg(SF_TRON2A_BlindRoughEnvCfg):
         self.scene.robot = SOLEFOOT_YG_TRON2A_CFG.replace(prim_path="{ENV_REGEX_NS}/Robot")
         _exclude_arm_from_events_and_rewards(self)
         _enable_arm_control(self)
+        _enable_arm_com_height_soft_limit(self)
         _enable_lidar_observations(self)
         # rough 地形下速度跟踪更难，权重相对 base (lin=1.0, ang=0.5) 提到 1.5×；
         # 转向单独再加一档（→ 1.5×base 之外再 ×1.5 ≈ base 2.25×），rough 上转向更难学。
@@ -407,6 +421,7 @@ class SFYG_TRON2A_BlindRoughEnvCfg_PLAY(SF_TRON2A_BlindRoughEnvCfg_PLAY):
         self.scene.robot = SOLEFOOT_YG_TRON2A_CFG.replace(prim_path="{ENV_REGEX_NS}/Robot")
         _exclude_arm_from_events_and_rewards(self)
         _enable_arm_control(self)
+        _enable_arm_com_height_soft_limit(self)
         _enable_lidar_observations(self)
         self.rewards.track_lin_vel_xy.weight = 1.5
         self.rewards.track_ang_vel_z.weight = 1.125

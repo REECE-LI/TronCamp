@@ -3,6 +3,16 @@
 import torch
 
 
+def relative_com_height_excess_l2(
+    moving_height: torch.Tensor,
+    reference_height: torch.Tensor,
+    max_relative_height: float,
+) -> torch.Tensor:
+    """Return a squared soft-limit penalty above a relative COM height."""
+    excess = torch.clamp(moving_height - reference_height - max_relative_height, min=0.0)
+    return torch.square(excess)
+
+
 def terrain_aware_swing_height_target(
     forward_height_delta: torch.Tensor,
     *,

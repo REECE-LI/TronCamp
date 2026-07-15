@@ -20,7 +20,8 @@ COMPACT_LIDAR_DIM = 16 * 36
 
 # Match the 16 distinct official channels used by the training observation.
 _VERTICAL_INDICES = (0, 2, 4, 7, 9, 11, 13, 15, 17, 20, 22, 24, 26, 28, 30, 33)
-_HORIZONTAL_STRIDE = 10
+# Raw azimuth indices are -180..179 degrees. Keep the forward -90..85 degree sector.
+_HORIZONTAL_INDICES = tuple(range(90, 270, 5))
 
 
 def _as_batch(tensor: Any, device: torch.device) -> torch.Tensor:
@@ -60,7 +61,9 @@ def _compact_lidar(extero: torch.Tensor) -> torch.Tensor:
     if extero.ndim != 2 or extero.shape[-1] != 96 * 360:
         raise ValueError(f"expected extero shape (batch, 34560), got {tuple(extero.shape)}")
     scan = extero.reshape(extero.shape[0], 96, 360)
-    compact = scan[:, _VERTICAL_INDICES, ::_HORIZONTAL_STRIDE].reshape(extero.shape[0], COMPACT_LIDAR_DIM)
+    compact = scan[:, _VERTICAL_INDICES][:, :, _HORIZONTAL_INDICES].reshape(
+        extero.shape[0], COMPACT_LIDAR_DIM
+    )
     return compact.clamp(-2.0, 2.0)
 
 

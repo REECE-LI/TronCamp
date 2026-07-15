@@ -41,6 +41,16 @@ def test_swing_height_target_is_flat_in_deadband_and_clamped_on_slopes():
     assert torch.allclose(targets, torch.tensor([0.18, 0.30, 0.30, 0.30, 0.45, 0.45]))
 
 
+def test_relative_com_height_soft_limit_only_penalizes_excess_height():
+    penalty = terrain_aware.relative_com_height_excess_l2(
+        moving_height=torch.tensor([0.50, 0.65, 0.75, 1.00]),
+        reference_height=torch.zeros(4),
+        max_relative_height=0.65,
+    )
+
+    torch.testing.assert_close(penalty, torch.tensor([0.0, 0.0, 0.01, 0.1225]))
+
+
 def test_terrain_aware_reward_uses_temporal_ground_queries_and_swing_phase_only():
     rewards = Path(__file__).resolve().parents[1] / (
         "exts/bipedal_locomotion/bipedal_locomotion/tasks/locomotion/mdp/rewards.py"

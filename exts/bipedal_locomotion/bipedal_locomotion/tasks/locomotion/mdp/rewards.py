@@ -17,7 +17,10 @@ from isaaclab.sensors import ContactSensor, RayCaster
 import isaaclab.utils.math as math_utils
 from bipedal_locomotion.utils.math import CubicSpline
 from bipedal_locomotion.tasks.locomotion.mdp.fairy96_ground import get_fairy96_ground_estimator
-from bipedal_locomotion.tasks.locomotion.mdp.terrain_aware import terrain_aware_swing_height_target
+from bipedal_locomotion.tasks.locomotion.mdp.terrain_aware import (
+    relative_com_height_excess_l2,
+    terrain_aware_swing_height_target,
+)
 
 if TYPE_CHECKING:
     from isaaclab.envs import ManagerBasedRLEnv
@@ -206,6 +209,30 @@ def projected_com_distance_velocity_l2(
     projected_distance = torch.norm(rel_pos, dim=1).clamp_min(eps)
     projected_distance_rate = torch.sum(rel_pos * rel_vel, dim=1) / projected_distance
     return torch.square(projected_distance_rate)
+
+
+def relative_com_height_soft_limit_l2(
+    env: ManagerBasedRLEnv,
+    moving_body_cfg: SceneEntityCfg,
+    reference_body_cfg: SceneEntityCfg,
+    max_relative_height: float,
+    eps: float = 1.0e-6,
+) -> torch.Tensor:
+    """Penalize a body group's mass-weighted COM above another group's COM."""
+    if moving_body_cfg.name != reference_body_cfg.name:
+        raise ValueError("moving_body_cfg and reference_body_cfg must refer to the same articulation.")
+    asset: Articulation = env.scene[moving_body_cfg.name]
+    masses = asset.root_physx_view.get_masses().to(asset.data.body_com_pos_w.device)
+
+    def mass_weighted_height(body_cfg: SceneEntityCfg) -> torch.Tensor:
+        body_ids = body_cfg.body_ids if body_cfg.body_ids is not None else slice(None)
+        body_masses = masses[:, body_ids]
+        total_mass = torch.sum(body_masses, dim=1).clamp_min(eps)
+        return torch.sum(asset.data.body_com_pos_w[:, body_ids, 2] * body_masses, dim=1) / total_mass
+
+    moving_height = mass_weighted_height(moving_body_cfg)
+    reference_height = mass_weighted_height(reference_body_cfg)
+    return relative_com_height_excess_l2(moving_height, reference_height, max_relative_height)
 
 
 class AngularMomentumStabilityPenalty(ManagerTermBase):
