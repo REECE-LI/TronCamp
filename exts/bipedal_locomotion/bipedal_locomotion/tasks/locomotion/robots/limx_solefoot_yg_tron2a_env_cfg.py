@@ -185,7 +185,9 @@ def _configure_tron_camp_task(self):
     _enable_terrain_aware_swing_height_reward(self)
     self.commands.base_velocity.heading_command = False
     self.commands.base_velocity.rel_heading_envs = 0.0
-    self.commands.base_velocity.rel_standing_envs = 0.0
+    # Reserve 10% of environments for an exact zero-velocity command so the
+    # policy explicitly learns stable standing alongside locomotion.
+    self.commands.base_velocity.rel_standing_envs = 0.1
     self.commands.base_velocity.ranges.lin_vel_x = (0.0, 0.8)
     self.commands.base_velocity.ranges.lin_vel_y = (0.0, 0.0)
     self.commands.base_velocity.ranges.ang_vel_z = (-0.6, 0.6)
