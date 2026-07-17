@@ -86,7 +86,10 @@ def test_tron_camp_play_disables_world_frame_gait_height_reward():
 
 def test_tron_camp_curriculum_uses_episode_spawn_baseline():
     source = CURRICULUMS.read_text()
+    cfg_source = SFYG_CFG.read_text()
 
     assert "def tron_camp_terrain_levels_vel(" in source
     assert "asset.data.root_pos_w[env_ids, :2] - env._terrain_episode_start_xy[env_ids]" in source
     assert "terrain_level_move_masks(" in source
+    assert "move_up_distance: float = 10.0" in source
+    assert 'self.curriculum.terrain_levels.params["move_up_distance"] = 10.0' in cfg_source

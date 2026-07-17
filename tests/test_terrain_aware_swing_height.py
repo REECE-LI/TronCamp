@@ -135,12 +135,12 @@ def test_masked_median_ignores_excluded_values():
 
 def test_curriculum_masks_ignore_spawn_offset_and_invalid_baselines():
     move_up, move_down = terrain_aware.terrain_level_move_masks(
-        torch.tensor([0.0, 41.0, 2.0, 50.0]),
-        torch.tensor([True, True, True, False]),
-        torch.tensor([1.0, 1.0, 1.0, 1.0]),
-        terrain_length=80.0,
+        torch.tensor([0.0, 10.0, 10.1, 2.0, 50.0]),
+        torch.tensor([True, True, True, True, False]),
+        torch.tensor([0.8, 0.8, 0.8, 0.8, 0.8]),
+        move_up_distance=10.0,
         max_episode_length_s=30.0,
     )
 
-    assert torch.equal(move_up, torch.tensor([False, True, False, False]))
-    assert torch.equal(move_down, torch.tensor([True, False, True, False]))
+    assert torch.equal(move_up, torch.tensor([False, False, True, False, False]))
+    assert torch.equal(move_down, torch.tensor([True, True, False, True, False]))

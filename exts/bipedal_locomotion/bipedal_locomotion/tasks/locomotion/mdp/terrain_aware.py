@@ -35,11 +35,11 @@ def terrain_level_move_masks(
     valid_start: torch.Tensor,
     command_speed: torch.Tensor,
     *,
-    terrain_length: float,
+    move_up_distance: float,
     max_episode_length_s: float,
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """Return curriculum up/down masks while ignoring episodes without a spawn baseline."""
-    move_up = valid_start & (distance > terrain_length / 2)
+    move_up = valid_start & (distance > move_up_distance)
     expected_distance = command_speed * max_episode_length_s * 0.5
     move_down = valid_start & ~move_up & (distance < expected_distance)
     return move_up, move_down

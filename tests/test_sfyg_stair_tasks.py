@@ -103,16 +103,16 @@ def test_sfyg_tron_camp_play_disables_reset_randomization():
     assert 'self.events.reset_robot_joints.params["velocity_range"] = (0.0, 0.0)' in play_block
 
 
-def test_sfyg_tron_camp_train_is_forward_only_and_uses_terrain_curriculum_reward():
+def test_sfyg_tron_camp_train_uses_goal_directed_commands_and_terrain_curriculum_reward():
     source = SFYG_ENV_CFG.read_text()
     train_block = source.split("class SFYG_TRON2A_TronCampEnvCfg", 1)[1]
     train_block = train_block.split("class SFYG_TRON2A_TronCampEnvCfg_PLAY", 1)[0]
     task_helper = source.split("def _configure_tron_camp_task", 1)[1]
     task_helper = task_helper.split("def _set_joint_obs_terms_to_controlled_joints", 1)[0]
 
-    assert "lin_vel_x = (0.5, 1.5)" in task_helper
+    assert "lin_vel_x = (0.0, 0.8)" in task_helper
     assert "lin_vel_y = (0.0, 0.0)" in task_helper
-    assert "ang_vel_z = (0.0, 0.0)" in task_helper
+    assert "ang_vel_z = (-0.6, 0.6)" in task_helper
     assert "heading_command = False" in task_helper
     assert "rel_heading_envs = 0.0" in task_helper
     assert "rel_standing_envs = 0.0" in task_helper

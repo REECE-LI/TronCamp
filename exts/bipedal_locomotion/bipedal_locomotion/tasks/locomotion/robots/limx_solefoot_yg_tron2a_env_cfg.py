@@ -186,9 +186,9 @@ def _configure_tron_camp_task(self):
     self.commands.base_velocity.heading_command = False
     self.commands.base_velocity.rel_heading_envs = 0.0
     self.commands.base_velocity.rel_standing_envs = 0.0
-    self.commands.base_velocity.ranges.lin_vel_x = (0.5, 1.5)
+    self.commands.base_velocity.ranges.lin_vel_x = (0.0, 0.8)
     self.commands.base_velocity.ranges.lin_vel_y = (0.0, 0.0)
-    self.commands.base_velocity.ranges.ang_vel_z = (0.0, 0.0)
+    self.commands.base_velocity.ranges.ang_vel_z = (-0.6, 0.6)
     self.commands.base_velocity.ranges.heading = (0.0, 0.0)
     self.commands.gait_command.ranges.swing_height = (0.3, 0.3)
     self.rewards.track_lin_vel_xy.weight = 2.0
@@ -491,6 +491,7 @@ class SFYG_TRON2A_TronCampEnvCfg(SFYG_TRON2A_BlindRoughEnvCfg):
         self.events.reset_robot_base.params["pose_range"]["yaw"] = (0.0, 0.0)
         assert self.curriculum.terrain_levels is not None
         self.curriculum.terrain_levels.func = mdp.tron_camp_terrain_levels_vel
+        self.curriculum.terrain_levels.params["move_up_distance"] = 10.0
         _configure_tron_camp_task(self)
 
 
@@ -505,7 +506,7 @@ class SFYG_TRON2A_TronCampEnvCfg_PLAY(SFYG_TRON2A_BlindRoughEnvCfg_PLAY):
         _configure_tron_camp_task(self)
 
         self.events.reset_robot_base.params["pose_range"] = {
-            "x": (0.0, 0.0),
+            "x": (30.0, 30.0),
             "y": (0.0, 0.0),
             "yaw": (0.0, 0.0),
         }
@@ -532,7 +533,7 @@ class SFYG_TRON2A_TronCampKeyboardEnvCfg_PLAY(SFYG_TRON2A_TronCampEnvCfg_PLAY):
             num_cols=1,
         )
         self.events.reset_robot_base.params["pose_range"] = {
-            "x": (1.0, 1.0),
+            "x": (0.0, 0.0),
             "y": (0.0, 0.0),
             "yaw": (0.0, 0.0),
         }

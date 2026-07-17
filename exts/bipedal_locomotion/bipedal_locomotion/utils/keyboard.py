@@ -70,7 +70,7 @@ class Keyboard(DeviceBase):
             return None
 
         command = self.env.command_manager.get_term("base_velocity").command
-        command[:, 0] = 1.44 if "UP" in self._pressed_motion_keys else -0.4 if "DOWN" in self._pressed_motion_keys else 0.0
+        command[:, 0] = 0.4 if "UP" in self._pressed_motion_keys else -0.4 if "DOWN" in self._pressed_motion_keys else 0.0
         command[:, 1] = 0.0
         command[:, 2] = 0.6 if "LEFT" in self._pressed_motion_keys else -0.6 if "RIGHT" in self._pressed_motion_keys else 0.0
         return command

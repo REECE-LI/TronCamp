@@ -17,9 +17,15 @@ if TYPE_CHECKING:
 def tron_camp_terrain_levels_vel(
     env: ManagerBasedRLEnv,
     env_ids: Sequence[int],
+    move_up_distance: float = 10.0,
     asset_cfg: SceneEntityCfg = SceneEntityCfg("robot"),
 ) -> torch.Tensor:
-    """Update terrain levels from distance travelled since the actual episode spawn."""
+    """Update terrain levels from distance travelled since the actual episode spawn.
+
+    The dedicated threshold is intentionally independent of the 80 m terrain-cell
+    length: with the evaluation-aligned 0--0.8 m/s command range, the standard
+    half-cell threshold (40 m) cannot be reached within a 30 s episode.
+    """
     asset: Articulation = env.scene[asset_cfg.name]
     terrain: TerrainImporter = env.scene.terrain
 
@@ -37,7 +43,7 @@ def tron_camp_terrain_levels_vel(
         distance,
         valid,
         torch.linalg.vector_norm(command[env_ids, :2], dim=1),
-        terrain_length=terrain.cfg.terrain_generator.size[0],
+        move_up_distance=move_up_distance,
         max_episode_length_s=env.max_episode_length_s,
     )
     terrain.update_env_origins(env_ids, move_up, move_down)
