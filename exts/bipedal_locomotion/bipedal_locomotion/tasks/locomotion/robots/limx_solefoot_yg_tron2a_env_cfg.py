@@ -194,7 +194,9 @@ def _configure_tron_camp_task(self):
     self.commands.base_velocity.ranges.heading = (0.0, 0.0)
     self.commands.gait_command.ranges.swing_height = (0.3, 0.3)
     self.rewards.track_lin_vel_xy.weight = 2.0
-    self.rewards.track_ang_vel_z.weight = 1.5
+    # The evaluator uses yaw-rate commands to steer the robot back toward the
+    # route center. Give those commands the same priority as linear tracking.
+    self.rewards.track_ang_vel_z.weight = 2.0
     self.rewards.lin_vel_z.weight = -1.0
     self.rewards.flat_orientation.weight = -2.5
     self.rewards.forward_progress = RewTerm(
@@ -204,11 +206,6 @@ def _configure_tron_camp_task(self):
     )
     self.rewards.action_smoothness.weight = -0.003
     self.rewards.action_rate_l2.weight = -0.005
-    self.rewards.root_yaw_error = RewTerm(
-        func=mdp.root_yaw_error_l2,
-        weight=-2.0,
-        params={"target_yaw": 0.0, "asset_cfg": SceneEntityCfg("robot")},
-    )
     self.rewards.gait_reward.weight = 1.2
     self.rewards.knee_joint_orientation.weight = -0.6
     self.rewards.orientation_exp_knee.weight = 0.1
@@ -488,8 +485,8 @@ class SFYG_TRON2A_TronCampEnvCfg(SFYG_TRON2A_BlindRoughEnvCfg):
         super().__post_init__()
         _apply_tron_camp_terrain(self)
         self.events.reset_robot_base.func = mdp.reset_root_state_on_terrain
-        self.events.reset_robot_base.params["pose_range"]["x"] = (0.0, 0.0)
-        self.events.reset_robot_base.params["pose_range"]["y"] = (-2.0, 2.0)
+        self.events.reset_robot_base.params["pose_range"]["x"] = (0.0, 30.0)
+        self.events.reset_robot_base.params["pose_range"]["y"] = (-0.1, 0.1)
         self.events.reset_robot_base.params["pose_range"]["yaw"] = (0.0, 0.0)
         assert self.curriculum.terrain_levels is not None
         self.curriculum.terrain_levels.func = mdp.tron_camp_terrain_levels_vel
@@ -508,7 +505,7 @@ class SFYG_TRON2A_TronCampEnvCfg_PLAY(SFYG_TRON2A_BlindRoughEnvCfg_PLAY):
         _configure_tron_camp_task(self)
 
         self.events.reset_robot_base.params["pose_range"] = {
-            "x": (30.0, 30.0),
+            "x": (0.0, 0.0),
             "y": (0.0, 0.0),
             "yaw": (0.0, 0.0),
         }

@@ -34,15 +34,13 @@ def test_tron_camp_resets_root_above_raycast_terrain_height():
     assert "self.events.reset_robot_base.func = mdp.reset_root_state_on_terrain" in keyboard_block
 
 
-def test_tron_camp_training_penalizes_base_yaw_error():
-    rewards_source = REWARDS.read_text()
+def test_tron_camp_does_not_penalize_world_frame_yaw():
     cfg_source = SFYG_CFG.read_text()
     helper = cfg_source.split("def _configure_tron_camp_task", 1)[1]
     helper = helper.split("def _set_joint_obs_terms_to_controlled_joints", 1)[0]
 
-    assert "def root_yaw_error_l2(" in rewards_source
-    assert "self.rewards.root_yaw_error = RewTerm(" in helper
-    assert "func=mdp.root_yaw_error_l2" in helper
+    assert "self.rewards.root_yaw_error" not in helper
+    assert "mdp.root_yaw_error_l2" not in helper
 
 
 def test_tron_camp_uses_stair_tracking_and_base_regulation_weights():
@@ -51,7 +49,7 @@ def test_tron_camp_uses_stair_tracking_and_base_regulation_weights():
     helper = helper.split("def _set_joint_obs_terms_to_controlled_joints", 1)[0]
 
     assert "self.rewards.track_lin_vel_xy.weight = 2.0" in helper
-    assert "self.rewards.track_ang_vel_z.weight = 1.5" in helper
+    assert "self.rewards.track_ang_vel_z.weight = 2.0" in helper
     assert "self.rewards.lin_vel_z.weight = -1.0" in helper
     assert "self.rewards.flat_orientation.weight = -2.5" in helper
 
