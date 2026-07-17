@@ -486,8 +486,8 @@ class SFYG_TRON2A_TronCampEnvCfg(SFYG_TRON2A_BlindRoughEnvCfg):
         super().__post_init__()
         _apply_tron_camp_terrain(self)
         self.events.reset_robot_base.func = mdp.reset_root_state_on_terrain
-        self.events.reset_robot_base.params["pose_range"]["x"] = (-0.1, 30.0)
-        self.events.reset_robot_base.params["pose_range"]["y"] = (-1.0, 1.0)
+        self.events.reset_robot_base.params["pose_range"]["x"] = (0.0, 0.0)
+        self.events.reset_robot_base.params["pose_range"]["y"] = (-2.0, 2.0)
         self.events.reset_robot_base.params["pose_range"]["yaw"] = (0.0, 0.0)
         assert self.curriculum.terrain_levels is not None
         self.curriculum.terrain_levels.func = mdp.tron_camp_terrain_levels_vel
