@@ -169,6 +169,40 @@ def _enable_terrain_aware_swing_height_reward(self):
     )
 
 
+def _enable_terrain_aware_foot_placement_rewards(self):
+    """Plan horizontal landing zones from Fairy96 only for TronCamp."""
+    common_params = {
+        "sensor_cfg": SceneEntityCfg("height_scanner"),
+        "asset_cfg": SceneEntityCfg("robot", body_names="ankle_pitch_.*"),
+        "contact_sensor_cfg": SceneEntityCfg("contact_forces", body_names="ankle_pitch_.*"),
+        "profile_distances": tuple(0.15 * index for index in range(1, 9)),
+        "profile_query_radius": 0.12,
+        "nearest_k": 8,
+        "base_target_height": 0.7,
+        "cache_frames": 80,
+        "channels": SFYG_LIDAR_CHANNELS,
+        "horizontal_points": 360,
+        "downward_channels": 3,
+        "forward_azimuth_deg": 10.0,
+        "azimuth_samples": 6,
+    }
+    self.rewards.gully_crossing = RewTerm(
+        func=mdp.TerrainAwareFootPlacementReward,
+        weight=1.0,
+        params={"mode": "gully", **common_params},
+    )
+    self.rewards.down_stair_step = RewTerm(
+        func=mdp.TerrainAwareFootPlacementReward,
+        weight=0.8,
+        params={"mode": "down_stair", **common_params},
+    )
+    self.rewards.platform_landing = RewTerm(
+        func=mdp.TerrainAwareFootPlacementReward,
+        weight=1.0,
+        params={"mode": "up_platform", **common_params},
+    )
+
+
 def _configure_stair_task(self):
     """Apply task semantics shared by Stair train and play."""
     _enable_terrain_aware_swing_height_reward(self)
@@ -184,6 +218,7 @@ def _configure_stair_task(self):
 def _configure_tron_camp_task(self):
     """Apply task semantics shared by TronCamp train and play."""
     _enable_terrain_aware_swing_height_reward(self)
+    _enable_terrain_aware_foot_placement_rewards(self)
     self.commands.base_velocity.heading_command = False
     self.commands.base_velocity.rel_heading_envs = 0.0
     # Goal-directed fine-tuning currently uses locomotion environments only.
@@ -207,6 +242,7 @@ def _configure_tron_camp_task(self):
     self.rewards.action_smoothness.weight = -0.003
     self.rewards.action_rate_l2.weight = -0.005
     self.rewards.gait_reward.weight = 1.2
+    self.rewards.feet_air_time.weight = 0.25
     self.rewards.knee_joint_orientation.weight = -0.6
     self.rewards.orientation_exp_knee.weight = 0.1
 

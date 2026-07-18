@@ -41,6 +41,51 @@ def test_swing_height_target_is_flat_in_deadband_and_clamped_on_slopes():
     assert torch.allclose(targets, torch.tensor([0.18, 0.30, 0.30, 0.30, 0.45, 0.45]))
 
 
+def test_forward_height_profile_classifies_gully_stair_and_platform():
+    distances = torch.arange(1, 9, dtype=torch.float32) * 0.15
+    heights = torch.tensor(
+        [
+            [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+            [0.0, -0.3, -0.3, 0.0, 0.0, 0.0, 0.0, 0.0],
+            [0.0, -0.15, -0.15, -0.30, -0.30, -0.30, -0.30, -0.30],
+            [0.0, 0.30, 0.30, 0.30, 0.0, 0.0, 0.0, 0.0],
+        ]
+    )
+    valid = torch.ones_like(heights, dtype=torch.bool)
+
+    feature, landing_min, landing_max = terrain_aware.classify_forward_height_profile(
+        heights, valid, distances, torch.zeros(4)
+    )
+
+    assert torch.equal(
+        feature,
+        torch.tensor(
+            [
+                terrain_aware.TERRAIN_FEATURE_FLAT,
+                terrain_aware.TERRAIN_FEATURE_GULLY,
+                terrain_aware.TERRAIN_FEATURE_DOWN_STAIR,
+                terrain_aware.TERRAIN_FEATURE_UP_PLATFORM,
+            ]
+        ),
+    )
+    torch.testing.assert_close(landing_min, torch.tensor([0.0, 0.68, 0.25, 0.35]))
+    torch.testing.assert_close(landing_max, torch.tensor([0.0, 0.86, 0.42, 0.55]))
+
+
+def test_forward_height_profile_ignores_invalid_or_isolated_hits():
+    distances = torch.arange(1, 9, dtype=torch.float32) * 0.15
+    heights = torch.tensor([[0.0, 0.3, 0.0, -0.2, 0.0, 0.0, 0.0, 0.0]])
+    valid = torch.tensor([[True, True, False, True, False, False, False, False]])
+
+    feature, landing_min, landing_max = terrain_aware.classify_forward_height_profile(
+        heights, valid, distances, torch.zeros(1)
+    )
+
+    assert feature.item() == terrain_aware.TERRAIN_FEATURE_FLAT
+    assert landing_min.item() == 0.0
+    assert landing_max.item() == 0.0
+
+
 def test_relative_com_height_soft_limit_only_penalizes_excess_height():
     penalty = terrain_aware.relative_com_height_excess_l2(
         moving_height=torch.tensor([0.50, 0.65, 0.75, 1.00]),
@@ -64,6 +109,21 @@ def test_terrain_aware_reward_uses_temporal_ground_queries_and_swing_phase_only(
     assert "local_ground_height" in source
     assert "heading_quat[:, None, :].expand(-1, feet_pos_w.shape[1], -1)" in source
     assert "landing_ground_height - local_ground_height" in source
+
+
+def test_foot_placement_planner_latches_targets_and_rewards_touchdown():
+    planner = Path(__file__).resolve().parents[1] / (
+        "exts/bipedal_locomotion/bipedal_locomotion/tasks/locomotion/mdp/terrain_foot_placement.py"
+    )
+    source = planner.read_text()
+
+    assert "first_air = self.previous_contacts & ~contacts" in source
+    assert "first_contact = ~self.previous_contacts & contacts" in source
+    assert "self.liftoff_xy[latch, foot_index]" in source
+    assert "self.target_min[latch, foot_index]" in source
+    assert "self.previous_error - error" in source
+    assert "progress >= self.target_min" in source
+    assert "progress <= self.target_max" in source
 
 
 def test_terrain_aware_reward_call_accepts_captured_reward_params():

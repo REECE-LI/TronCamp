@@ -17,6 +17,9 @@ from isaaclab.sensors import ContactSensor, RayCaster
 import isaaclab.utils.math as math_utils
 from bipedal_locomotion.utils.math import CubicSpline
 from bipedal_locomotion.tasks.locomotion.mdp.fairy96_ground import get_fairy96_ground_estimator
+from bipedal_locomotion.tasks.locomotion.mdp.terrain_foot_placement import (
+    get_fairy96_foot_placement_planner,
+)
 from bipedal_locomotion.tasks.locomotion.mdp.terrain_aware import (
     relative_com_height_excess_l2,
     terrain_aware_swing_height_target,
@@ -1103,6 +1106,54 @@ class ActionSmoothnessPenaltyWrapper:
 
 
 action_smoothness_penalty = ActionSmoothnessPenaltyWrapper()
+
+
+class TerrainAwareFootPlacementReward(ManagerTermBase):
+    """Reward LiDAR-planned gully, stair and platform touchdowns."""
+
+    def __init__(self, cfg: RewardTermCfg, env: ManagerBasedRLEnv):
+        super().__init__(cfg, env)
+        params = cfg.params
+        self.mode = str(params["mode"])
+        self.planner = get_fairy96_foot_placement_planner(
+            env,
+            sensor_cfg=params["sensor_cfg"],
+            asset_cfg=params["asset_cfg"],
+            contact_sensor_cfg=params["contact_sensor_cfg"],
+            profile_distances=tuple(params["profile_distances"]),
+            profile_query_radius=float(params["profile_query_radius"]),
+            nearest_k=int(params["nearest_k"]),
+            base_target_height=float(params["base_target_height"]),
+            cache_frames=int(params["cache_frames"]),
+            channels=int(params["channels"]),
+            horizontal_points=int(params["horizontal_points"]),
+            downward_channels=int(params["downward_channels"]),
+            forward_azimuth_deg=float(params["forward_azimuth_deg"]),
+            azimuth_samples=int(params["azimuth_samples"]),
+        )
+
+    def reset(self, env_ids=None):
+        self.planner.reset(env_ids)
+
+    def __call__(
+        self,
+        env: ManagerBasedRLEnv,
+        sensor_cfg,
+        asset_cfg,
+        contact_sensor_cfg,
+        mode,
+        profile_distances,
+        profile_query_radius,
+        nearest_k,
+        base_target_height,
+        cache_frames,
+        channels,
+        horizontal_points,
+        downward_channels,
+        forward_azimuth_deg,
+        azimuth_samples,
+    ) -> torch.Tensor:
+        return self.planner.component(self.mode)
 
 
 class TerrainAwareSwingHeightReward(ManagerTermBase):

@@ -240,7 +240,6 @@ def main():
     debug_motion_step = 0
     while simulation_app.is_running():
         if not args_cli.headless and keyboard is not None:
-            keyboard.look_at()
             if keyboard_control:
                 commands = keyboard.advance()
         # run everything in inference mode
@@ -270,6 +269,8 @@ def main():
                 robot = env.unwrapped.scene["robot"]
                 root_pos = robot.data.root_pos_w[0]
                 root_lin_vel = robot.data.root_lin_vel_w[0]
+                foot_planner = getattr(env.unwrapped, "_fairy96_foot_placement_planner", None)
+                terrain_debug = "" if foot_planner is None else " " + foot_planner.debug_description(0)
                 print(
                     f"[DEBUG][motion] step={debug_motion_step} "
                     f"command={debug_command.detach().cpu().tolist()} "
@@ -277,6 +278,7 @@ def main():
                     f"root_z={float(root_pos[2]):.4f} "
                     f"root_vx={float(root_lin_vel[0]):.4f} "
                     f"root_vz={float(root_lin_vel[2]):.4f}"
+                    f"{terrain_debug}"
                 )
             obs = obs_dict["policy"]
             obs_history = obs_dict.get("obsHistory")

@@ -45,7 +45,9 @@ def test_keyboard_maps_arrow_press_and_release_to_base_velocity_command():
 
 def test_play_loop_refreshes_policy_command_after_keyboard_update():
     source = PLAY_SCRIPT.read_text()
+    play_loop = source.split("while simulation_app.is_running():", 1)[1]
 
     assert "keyboard_control = args_cli.task ==" in source
     assert "Keyboard(env.unwrapped, control_base_velocity=keyboard_control)" in source
     assert "commands = keyboard.advance()" in source
+    assert "keyboard.look_at()" not in play_loop

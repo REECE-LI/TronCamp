@@ -3,6 +3,110 @@
 import torch
 
 
+TERRAIN_FEATURE_FLAT = 0
+TERRAIN_FEATURE_GULLY = 1
+TERRAIN_FEATURE_DOWN_STAIR = 2
+TERRAIN_FEATURE_UP_PLATFORM = 3
+
+
+def classify_forward_height_profile(
+    heights: torch.Tensor,
+    valid: torch.Tensor,
+    distances: torch.Tensor,
+    support_height: torch.Tensor,
+    *,
+    gully_drop: float = 0.12,
+    recovery_tolerance: float = 0.06,
+    step_drop_range: tuple[float, float] = (0.07, 0.22),
+    platform_rise_range: tuple[float, float] = (0.10, 0.45),
+    plateau_tolerance: float = 0.05,
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    """Classify a sparse forward LiDAR profile and return a safe landing interval.
+
+    Feature ids are ``flat=0``, ``gully=1``, ``down stair=2`` and
+    ``up platform=3``.  Landing interval values are distances forward from
+    the profile origin.  Ambiguous or incomplete profiles remain flat.
+    """
+    if heights.ndim != 2 or valid.shape != heights.shape:
+        raise ValueError("heights and valid must have matching [env, sample] shapes")
+    if distances.ndim != 1 or distances.shape[0] != heights.shape[1]:
+        raise ValueError("distances must contain one value per profile sample")
+
+    num_envs, num_samples = heights.shape
+    relative = heights - support_height.unsqueeze(1)
+    actionable = distances.to(device=heights.device) <= 0.75
+    adjacent_plateau = torch.zeros_like(valid)
+    if num_samples > 1:
+        adjacent_plateau[:, :-1] = (
+            valid[:, :-1]
+            & valid[:, 1:]
+            & ((heights[:, 1:] - heights[:, :-1]).abs() <= plateau_tolerance)
+        )
+
+    # A gully is a low region followed by a return to the support surface.
+    low = valid & (relative <= -gully_drop)
+    recovered = valid & (relative.abs() <= recovery_tolerance) & actionable.unsqueeze(0)
+    sample_index = torch.arange(num_samples, device=heights.device)
+    ordered_pairs = sample_index.view(1, -1, 1) < sample_index.view(1, 1, -1)
+    gully_pairs = low.unsqueeze(2) & recovered.unsqueeze(1) & ordered_pairs
+    pair_score = (
+        sample_index.view(1, -1, 1) * num_samples + sample_index.view(1, 1, -1)
+    ).expand(num_envs, -1, -1)
+    invalid_score = num_samples * num_samples
+    first_pair = pair_score.masked_fill(~gully_pairs, invalid_score).flatten(1).min(dim=1).values
+    has_gully = first_pair < invalid_score
+    recovery_index = torch.remainder(first_pair, num_samples).clamp(max=num_samples - 1)
+
+    # Stairs/platforms require a second sample on the same surface.  This
+    # rejects isolated noisy hits and most obstacle edges.
+    down_min, down_max = step_drop_range
+    down_candidate = (
+        valid
+        & adjacent_plateau
+        & actionable.unsqueeze(0)
+        & (relative <= -down_min)
+        & (relative >= -down_max)
+    )
+    up_min, up_max = platform_rise_range
+    up_candidate = (
+        valid
+        & adjacent_plateau
+        & actionable.unsqueeze(0)
+        & (relative >= up_min)
+        & (relative <= up_max)
+    )
+    has_down = down_candidate.any(dim=1)
+    has_up = up_candidate.any(dim=1)
+    down_index = down_candidate.to(torch.int64).argmax(dim=1)
+    up_index = up_candidate.to(torch.int64).argmax(dim=1)
+
+    feature = torch.full(
+        (num_envs,), TERRAIN_FEATURE_FLAT, dtype=torch.long, device=heights.device
+    )
+    # Priority: a recovered depression is a gully, not a down step.
+    feature = torch.where(has_down, TERRAIN_FEATURE_DOWN_STAIR, feature)
+    feature = torch.where(has_up, TERRAIN_FEATURE_UP_PLATFORM, feature)
+    feature = torch.where(has_gully, TERRAIN_FEATURE_GULLY, feature)
+
+    selected_index = torch.where(
+        has_gully,
+        recovery_index,
+        torch.where(has_up, up_index, down_index),
+    )
+    selected_distance = distances.to(device=heights.device, dtype=heights.dtype)[selected_index]
+    landing_min = selected_distance.clone()
+    landing_max = selected_distance.clone()
+    landing_min = torch.where(has_gully, selected_distance + 0.08, landing_min)
+    landing_max = torch.where(has_gully, selected_distance + 0.26, landing_max)
+    landing_min = torch.where(has_up & ~has_gully, selected_distance + 0.05, landing_min)
+    landing_max = torch.where(has_up & ~has_gully, selected_distance + 0.25, landing_max)
+    landing_min = torch.where(has_down & ~has_up & ~has_gully, selected_distance - 0.05, landing_min)
+    landing_max = torch.where(has_down & ~has_up & ~has_gully, selected_distance + 0.12, landing_max)
+    landing_min = torch.where(feature == TERRAIN_FEATURE_FLAT, torch.zeros_like(landing_min), landing_min)
+    landing_max = torch.where(feature == TERRAIN_FEATURE_FLAT, torch.zeros_like(landing_max), landing_max)
+    return feature, landing_min, landing_max
+
+
 def relative_com_height_excess_l2(
     moving_height: torch.Tensor,
     reference_height: torch.Tensor,

@@ -31,17 +31,30 @@ def test_training_terrain_records_each_generated_finish_for_play_pd():
     assert "finish_x_max - finish_zone_length" in source
 
 
-def test_all_mixed_tracks_are_100_m_with_randomized_middle_layout():
+def test_all_tracks_use_the_fixed_107_m_s1_to_finish_layout():
     source = MIXED_TERRAIN.read_text()
     tron_source = TRON_TERRAIN.read_text()
 
-    assert "track_length: float = 100.0" in source
-    assert "start_flat_length: float = 5.0" in source
-    assert "finish_zone_length: float = 5.0" in source
-    assert "rng.shuffle(segments)" in source
+    assert "track_length: float = 107.0" in source
+    assert "s1_flat_length: float = 20.0" in source
+    assert "s2_up_slope_length: float = 15.0" in source
+    assert "s3_down_slope_length: float = 15.0" in source
+    assert "s4_transition_length: float = 6.0" in source
+    assert "s5_up_stairs_length: float = 10.0" in source
+    assert "s6_down_stairs_length: float = 10.0" in source
+    assert "s7_flat_length: float = 10.0" in source
+    assert "s8_platform_length: float = 17.0" in source
+    assert "finish_zone_length: float = 4.0" in source
+    assert "slope_angle_deg_range: tuple = (10.0, 15.0)" in source
+    assert "n_stairs_range: tuple = (6, 10)" in source
+    assert "step_height_range: tuple = (0.10, 0.20)" in source
+    assert "step_width_range: tuple = (0.28, 0.34)" in source
+    assert "platform_height_ranges: tuple = ((0.15, 0.25), (0.25, 0.35), (0.35, 0.45))" in source
     assert "rng.dirichlet(np.ones(gap_count))" in source
-    assert "total_len = cfg.track_length" in source
-    assert "cell_length=100.0" in tron_source
+    assert "rng.shuffle" not in source
+    assert "cell_length=112.0" in tron_source
+    assert "track.track_length = cell_length" not in source
+    assert "if cell_length < track.track_length" in source
 
 
 def test_training_and_play_define_finish_by_robot_x_range():
@@ -105,6 +118,24 @@ def test_tron_camp_uses_terrain_relative_height_and_progress_rewards():
     assert '"command_name": "base_velocity"' in task_helper
     assert "self.rewards.action_smoothness.weight = -0.003" in task_helper
     assert "self.rewards.action_rate_l2.weight = -0.005" in task_helper
+
+
+def test_tron_camp_only_uses_lidar_foot_placement_rewards():
+    cfg_source = SFYG_CFG.read_text()
+    placement_helper = cfg_source.split("def _enable_terrain_aware_foot_placement_rewards", 1)[1]
+    placement_helper = placement_helper.split("def _configure_stair_task", 1)[0]
+    stair_helper = cfg_source.split("def _configure_stair_task", 1)[1]
+    stair_helper = stair_helper.split("def _configure_tron_camp_task", 1)[0]
+    camp_helper = cfg_source.split("def _configure_tron_camp_task", 1)[1]
+    camp_helper = camp_helper.split("def _set_joint_obs_terms_to_controlled_joints", 1)[0]
+
+    assert "mdp.TerrainAwareFootPlacementReward" in placement_helper
+    assert 'params={"mode": "gully", **common_params}' in placement_helper
+    assert 'params={"mode": "down_stair", **common_params}' in placement_helper
+    assert 'params={"mode": "up_platform", **common_params}' in placement_helper
+    assert "_enable_terrain_aware_foot_placement_rewards(self)" not in stair_helper
+    assert "_enable_terrain_aware_foot_placement_rewards(self)" in camp_helper
+    assert "self.rewards.feet_air_time.weight = 0.25" in camp_helper
 
 
 def test_tron_camp_play_disables_world_frame_gait_height_reward():
