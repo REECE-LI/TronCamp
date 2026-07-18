@@ -17,6 +17,8 @@ GAIT_COMMAND = (0.8, 0.5, 0.5, 0.3)
 HISTORY_LENGTH = 10
 POLICY_FRAME_DIM = 60
 COMPACT_LIDAR_DIM = 16 * 36
+MAX_FORWARD_COMMAND = 0.8
+MAX_YAW_RATE_COMMAND = 0.6
 
 # Match the 16 distinct official channels used by the training observation.
 _VERTICAL_INDICES = (0, 2, 4, 7, 9, 11, 13, 15, 17, 20, 22, 24, 26, 28, 30, 33)
@@ -67,6 +69,14 @@ def _compact_lidar(extero: torch.Tensor) -> torch.Tensor:
     return compact.clamp(-2.0, 2.0)
 
 
+def _policy_commands(proprio: torch.Tensor) -> torch.Tensor:
+    """Extract evaluator commands and cap them at the training limits."""
+    commands = proprio[:, 6:9].clone()
+    commands[:, 0].clamp_(max=MAX_FORWARD_COMMAND)
+    commands[:, 2].clamp_(min=-MAX_YAW_RATE_COMMAND, max=MAX_YAW_RATE_COMMAND)
+    return commands
+
+
 class AlgSolution:
     """Adapt official evaluator observations to the trained SFYG policy."""
 
@@ -115,7 +125,7 @@ class AlgSolution:
         history = self._append_history(frame)
         lidar = _compact_lidar(extero)
         policy_obs = torch.cat((frame, lidar), dim=-1)
-        commands = proprio[:, 6:9]
+        commands = _policy_commands(proprio)
 
         with torch.inference_mode():
             action = self.policy(history, policy_obs, commands)

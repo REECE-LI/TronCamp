@@ -21,7 +21,15 @@ class CompositePolicy(torch.nn.Module):
         commands: torch.Tensor,
     ) -> torch.Tensor:
         estimated_velocity = self.encoder(history)
-        return self.actor(torch.cat((estimated_velocity, policy_obs, commands), dim=-1))
+        bounded_commands = torch.stack(
+            (
+                commands[:, 0].clamp(max=0.8),
+                commands[:, 1],
+                commands[:, 2].clamp(min=-0.6, max=0.6),
+            ),
+            dim=-1,
+        )
+        return self.actor(torch.cat((estimated_velocity, policy_obs, bounded_commands), dim=-1))
 
 
 def build_policy(actor_path: Path, encoder_path: Path, output_path: Path) -> None:

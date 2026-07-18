@@ -124,6 +124,46 @@ def forward_velocity_positive(
     return torch.minimum(forward_velocity, commanded_velocity)
 
 
+def forward_velocity_overspeed_l2(
+    env: ManagerBasedRLEnv,
+    command_name: str,
+    max_speed: float = 0.8,
+    command_margin: float = 0.05,
+    asset_cfg: SceneEntityCfg = SceneEntityCfg("robot"),
+) -> torch.Tensor:
+    """Penalize forward velocity above the commanded allowance and hard speed cap.
+
+    A small margin avoids punishing harmless tracking noise.  The absolute
+    ``max_speed`` still applies when the command is close to its upper limit.
+    """
+    asset: Articulation = env.scene[asset_cfg.name]
+    forward_velocity = torch.clamp(asset.data.root_lin_vel_b[:, 0], min=0.0)
+    commanded_velocity = torch.clamp(env.command_manager.get_command(command_name)[:, 0], min=0.0)
+    allowed_velocity = torch.minimum(
+        commanded_velocity + command_margin,
+        torch.full_like(commanded_velocity, max_speed),
+    )
+    return torch.square(torch.clamp(forward_velocity - allowed_velocity, min=0.0))
+
+
+def yaw_rate_overspeed_l2(
+    env: ManagerBasedRLEnv,
+    command_name: str,
+    max_yaw_rate: float = 0.6,
+    command_margin: float = 0.05,
+    asset_cfg: SceneEntityCfg = SceneEntityCfg("robot"),
+) -> torch.Tensor:
+    """Penalize absolute yaw rate above the commanded allowance and hard cap."""
+    asset: Articulation = env.scene[asset_cfg.name]
+    yaw_rate = torch.abs(asset.data.root_ang_vel_b[:, 2])
+    commanded_yaw_rate = torch.abs(env.command_manager.get_command(command_name)[:, 2])
+    allowed_yaw_rate = torch.minimum(
+        commanded_yaw_rate + command_margin,
+        torch.full_like(commanded_yaw_rate, max_yaw_rate),
+    )
+    return torch.square(torch.clamp(yaw_rate - allowed_yaw_rate, min=0.0))
+
+
 def is_alive(env: ManagerBasedRLEnv) -> torch.Tensor:
     """Reward for being alive."""
     return (~env.termination_manager.terminated).float()

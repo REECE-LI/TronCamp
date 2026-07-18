@@ -9,6 +9,7 @@
 | --- | --- |
 | [`training_terrain/`](training_terrain/) | 随机化、宽阔开放的训练地形（覆盖评测的全部地形要素；布局随机，避免过拟合单一赛道）。`TRON_CAMP_TRAINING_TERRAIN_CFG` / `HUMANOID_CAMP_TRAINING_TERRAIN_CFG`。 |
 | [`solution_guide/`](solution_guide/) | `solution_build_guide.md`（obs/action 接口约定、传感器索引表、速度指令）、`solution_template.py`、`obs_schema.py`。 |
+| [`SUBMISSION.md`](SUBMISSION.md) | 当前 TronCamp 模型的构建、提交及状态查询命令。 |
 | `manifest.json` | 全部资源 + 外部链接的索引（供 Web 前端使用）。 |
 
 ## TRON2 开源仓库

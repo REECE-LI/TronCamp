@@ -239,6 +239,26 @@ def _configure_tron_camp_task(self):
         weight=0.5,
         params={"command_name": "base_velocity", "asset_cfg": SceneEntityCfg("robot")},
     )
+    self.rewards.forward_overspeed = RewTerm(
+        func=mdp.forward_velocity_overspeed_l2,
+        weight=-2.0,
+        params={
+            "command_name": "base_velocity",
+            "max_speed": 0.8,
+            "command_margin": 0.05,
+            "asset_cfg": SceneEntityCfg("robot"),
+        },
+    )
+    self.rewards.yaw_rate_overspeed = RewTerm(
+        func=mdp.yaw_rate_overspeed_l2,
+        weight=-2.0,
+        params={
+            "command_name": "base_velocity",
+            "max_yaw_rate": 0.6,
+            "command_margin": 0.05,
+            "asset_cfg": SceneEntityCfg("robot"),
+        },
+    )
     self.rewards.action_smoothness.weight = -0.003
     self.rewards.action_rate_l2.weight = -0.005
     self.rewards.gait_reward.weight = 1.2

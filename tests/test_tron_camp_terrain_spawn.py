@@ -112,9 +112,17 @@ def test_tron_camp_uses_terrain_relative_height_and_progress_rewards():
 
     assert "class Fairy96TerrainRelativeBaseHeightReward" in rewards_source
     assert "def forward_velocity_positive(" in rewards_source
+    assert "def forward_velocity_overspeed_l2(" in rewards_source
+    assert "def yaw_rate_overspeed_l2(" in rewards_source
     assert 'self.rewards.gait_reward.params["tracking_contacts_shaped_height"] = 0.0' in terrain_helper
     assert "mdp.Fairy96TerrainRelativeBaseHeightReward" in terrain_helper
     assert "self.rewards.forward_progress = RewTerm(" in task_helper
+    assert "self.rewards.forward_overspeed = RewTerm(" in task_helper
+    assert "func=mdp.forward_velocity_overspeed_l2" in task_helper
+    assert '"max_speed": 0.8' in task_helper
+    assert "self.rewards.yaw_rate_overspeed = RewTerm(" in task_helper
+    assert "func=mdp.yaw_rate_overspeed_l2" in task_helper
+    assert '"max_yaw_rate": 0.6' in task_helper
     assert '"command_name": "base_velocity"' in task_helper
     assert "self.rewards.action_smoothness.weight = -0.003" in task_helper
     assert "self.rewards.action_rate_l2.weight = -0.005" in task_helper

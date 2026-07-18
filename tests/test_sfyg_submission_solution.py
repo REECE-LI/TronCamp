@@ -76,6 +76,32 @@ def test_lidar_is_resampled_to_training_layout(solution_module):
     torch.testing.assert_close(compact, expected)
 
 
+def test_velocity_commands_are_capped_at_training_limits(solution_module):
+    proprio = torch.zeros(3, 66)
+    proprio[:, 6:9] = torch.tensor(
+        [
+            [0.6, 0.0, 0.2],
+            [1.2, 0.1, -0.9],
+            [-0.2, -0.1, 0.8],
+        ]
+    )
+
+    commands = solution_module._policy_commands(proprio)
+
+    torch.testing.assert_close(
+        commands,
+        torch.tensor(
+            [
+                [0.6, 0.0, 0.2],
+                [0.8, 0.1, -0.6],
+                [-0.2, -0.1, 0.6],
+            ]
+        ),
+    )
+    # Command extraction must not mutate the evaluator observation tensor.
+    assert proprio[1, 6].item() == pytest.approx(1.2)
+
+
 def test_solution_maps_composite_policy_output_to_official_actions(solution_module, tmp_path, monkeypatch):
     class DummyPolicy(torch.nn.Module):
         def forward(self, history, policy_obs, commands):
@@ -186,3 +212,30 @@ def test_policy_builder_combines_encoder_and_actor(build_policy_module, tmp_path
     output = composite(history, policy_obs, commands)
     expected_input = torch.cat((history[:, :3], policy_obs, commands), dim=-1)
     torch.testing.assert_close(output, expected_input[:, :16])
+
+
+def test_composite_policy_caps_velocity_commands(build_policy_module, tmp_path):
+    class ZeroEncoder(torch.nn.Module):
+        def forward(self, history):
+            return torch.zeros(history.shape[0], 3)
+
+    class CommandActor(torch.nn.Module):
+        def forward(self, actor_input):
+            output = torch.zeros(actor_input.shape[0], 16)
+            output[:, :3] = actor_input[:, -3:]
+            return output
+
+    encoder_path = tmp_path / "encoder.pt"
+    actor_path = tmp_path / "actor.pt"
+    output_path = tmp_path / "policy.pt"
+    torch.jit.trace(ZeroEncoder(), torch.zeros(1, 600)).save(str(encoder_path))
+    torch.jit.trace(CommandActor(), torch.zeros(1, 642)).save(str(actor_path))
+    build_policy_module.build_policy(actor_path, encoder_path, output_path)
+
+    composite = torch.jit.load(str(output_path))
+    output = composite(
+        torch.zeros(1, 600),
+        torch.zeros(1, 636),
+        torch.tensor([[1.2, 0.1, -0.9]]),
+    )
+    torch.testing.assert_close(output[:, :3], torch.tensor([[0.8, 0.1, -0.6]]))
