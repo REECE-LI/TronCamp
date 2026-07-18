@@ -5,6 +5,7 @@ from pathlib import Path
 from isaaclab.managers import ObservationTermCfg as ObsTerm
 from isaaclab.managers import RewardTermCfg as RewTerm
 from isaaclab.managers import SceneEntityCfg
+from isaaclab.managers import TerminationTermCfg as DoneTerm
 from isaaclab.sensors import RayCasterCfg, patterns
 from isaaclab.utils import configclass
 from isaaclab.utils.noise import AdditiveGaussianNoiseCfg as GaussianNoise
@@ -185,9 +186,8 @@ def _configure_tron_camp_task(self):
     _enable_terrain_aware_swing_height_reward(self)
     self.commands.base_velocity.heading_command = False
     self.commands.base_velocity.rel_heading_envs = 0.0
-    # Reserve 10% of environments for an exact zero-velocity command so the
-    # policy explicitly learns stable standing alongside locomotion.
-    # self.commands.base_velocity.rel_standing_envs = 0.1
+    # Goal-directed fine-tuning currently uses locomotion environments only.
+    self.commands.base_velocity.rel_standing_envs = 0.0
     self.commands.base_velocity.ranges.lin_vel_x = (0.0, 0.8)
     self.commands.base_velocity.ranges.lin_vel_y = (0.0, 0.0)
     self.commands.base_velocity.ranges.ang_vel_z = (-0.6, 0.6)
@@ -484,14 +484,30 @@ class SFYG_TRON2A_TronCampEnvCfg(SFYG_TRON2A_BlindRoughEnvCfg):
     def __post_init__(self):
         super().__post_init__()
         _apply_tron_camp_terrain(self)
+        # Finish-based curriculum needs enough time to traverse a randomized
+        # track at the evaluation-aligned 0--0.8 m/s command range.
+        self.episode_length_s = 120.0
         self.events.reset_robot_base.func = mdp.reset_root_state_on_terrain
         self.events.reset_robot_base.params["pose_range"]["x"] = (0.0, 30.0)
         self.events.reset_robot_base.params["pose_range"]["y"] = (-0.1, 0.1)
         self.events.reset_robot_base.params["pose_range"]["yaw"] = (0.0, 0.0)
         assert self.curriculum.terrain_levels is not None
         self.curriculum.terrain_levels.func = mdp.tron_camp_terrain_levels_vel
-        self.curriculum.terrain_levels.params["move_up_distance"] = 10.0
+        self.curriculum.terrain_levels.params["downgrade_fraction"] = 0.5
         _configure_tron_camp_task(self)
+        # Replace independently sampled yaw commands with evaluation-like
+        # finish-directed PD steering. Forward speed is still sampled 0--0.8.
+        self.commands.base_velocity.class_type = mdp.GoalDirectedVelocityCommand
+        self.terminations.goal_reached = DoneTerm(
+            func=mdp.command_goal_reached,
+            params={"command_name": "base_velocity"},
+        )
+        self.rewards.track_lin_vel_xy.weight = 2.0
+        self.rewards.track_ang_vel_z.weight = 1.5
+        self.rewards.lin_vel_z.weight = -1.0
+        self.rewards.ang_vel_xy.weight = -0.05
+        self.rewards.action_rate_l2.weight = -0.01
+        self.rewards.flat_orientation.weight = -2.5
 
 
 
@@ -503,6 +519,14 @@ class SFYG_TRON2A_TronCampEnvCfg_PLAY(SFYG_TRON2A_BlindRoughEnvCfg_PLAY):
         self.events.reset_robot_base.func = mdp.reset_root_state_on_terrain
         self.curriculum.terrain_levels = None
         _configure_tron_camp_task(self)
+        # Normal Play uses non-negative forward speed and allows only the
+        # bounded yaw-rate correction produced by play.py's goal PD. Keyboard
+        # Play inherits these defaults but overwrites commands at runtime.
+        self.commands.base_velocity.rel_standing_envs = 0.0
+        self.commands.base_velocity.ranges.lin_vel_x = (0.0, 0.8)
+        self.commands.base_velocity.ranges.lin_vel_y = (0.0, 0.0)
+        self.commands.base_velocity.ranges.ang_vel_z = (-0.6, 0.6)
+        self.terminations.time_out = None
 
         self.events.reset_robot_base.params["pose_range"] = {
             "x": (0.0, 0.0),

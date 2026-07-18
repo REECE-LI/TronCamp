@@ -17,15 +17,10 @@ if TYPE_CHECKING:
 def tron_camp_terrain_levels_vel(
     env: ManagerBasedRLEnv,
     env_ids: Sequence[int],
-    move_up_distance: float = 10.0,
+    downgrade_fraction: float = 0.5,
     asset_cfg: SceneEntityCfg = SceneEntityCfg("robot"),
 ) -> torch.Tensor:
-    """Update terrain levels from distance travelled since the actual episode spawn.
-
-    The dedicated threshold is intentionally independent of the 80 m terrain-cell
-    length: with the evaluation-aligned 0--0.8 m/s command range, the standard
-    half-cell threshold (40 m) cannot be reached within a 30 s episode.
-    """
+    """Promote finishers and compare failures with integrated commanded travel."""
     asset: Articulation = env.scene[asset_cfg.name]
     terrain: TerrainImporter = env.scene.terrain
 
@@ -38,13 +33,16 @@ def tron_camp_terrain_levels_vel(
     distance = torch.linalg.vector_norm(
         asset.data.root_pos_w[env_ids, :2] - env._terrain_episode_start_xy[env_ids], dim=1
     )
-    command = env.command_manager.get_command("base_velocity")
+    command_term = env.command_manager.get_term("base_velocity")
+    if not all(hasattr(command_term, name) for name in ("goal_reached", "expected_distance", "sampled_standing_env")):
+        raise RuntimeError("TronCamp terrain curriculum requires GoalDirectedVelocityCommand.")
     move_up, move_down = terrain_level_move_masks(
         distance,
         valid,
-        torch.linalg.vector_norm(command[env_ids, :2], dim=1),
-        move_up_distance=move_up_distance,
-        max_episode_length_s=env.max_episode_length_s,
+        command_term.goal_reached[env_ids],
+        command_term.expected_distance[env_ids],
+        command_term.sampled_standing_env[env_ids],
+        downgrade_fraction=downgrade_fraction,
     )
     terrain.update_env_origins(env_ids, move_up, move_down)
     return torch.mean(terrain.terrain_levels.float())

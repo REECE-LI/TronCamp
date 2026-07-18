@@ -33,13 +33,14 @@ def terrain_aware_swing_height_target(
 def terrain_level_move_masks(
     distance: torch.Tensor,
     valid_start: torch.Tensor,
-    command_speed: torch.Tensor,
+    goal_reached: torch.Tensor,
+    expected_distance: torch.Tensor,
+    sampled_standing: torch.Tensor,
     *,
-    move_up_distance: float,
-    max_episode_length_s: float,
+    downgrade_fraction: float = 0.5,
 ) -> tuple[torch.Tensor, torch.Tensor]:
-    """Return curriculum up/down masks while ignoring episodes without a spawn baseline."""
-    move_up = valid_start & (distance > move_up_distance)
-    expected_distance = command_speed * max_episode_length_s * 0.5
-    move_down = valid_start & ~move_up & (distance < expected_distance)
+    """Promote finishers and demote episodes far behind integrated commands."""
+    eligible = valid_start & ~sampled_standing
+    move_up = eligible & goal_reached
+    move_down = eligible & ~move_up & (distance < expected_distance * downgrade_fraction)
     return move_up, move_down

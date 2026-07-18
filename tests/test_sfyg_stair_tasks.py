@@ -115,10 +115,14 @@ def test_sfyg_tron_camp_train_uses_goal_directed_commands_and_terrain_curriculum
     assert "ang_vel_z = (-0.6, 0.6)" in task_helper
     assert "heading_command = False" in task_helper
     assert "rel_heading_envs = 0.0" in task_helper
-    assert "rel_standing_envs = 0.1" in task_helper
+    assert "rel_standing_envs = 0.0" in task_helper
     assert 'params["pose_range"]["yaw"] = (0.0, 0.0)' in train_block
     assert "self.curriculum.terrain_levels is not None" in train_block
     assert "self.curriculum.terrain_levels.func = mdp.tron_camp_terrain_levels_vel" in train_block
+    assert "self.commands.base_velocity.class_type = mdp.GoalDirectedVelocityCommand" in train_block
+    assert "self.terminations.goal_reached = DoneTerm(" in train_block
+    assert "func=mdp.command_goal_reached" in train_block
+    assert "self.episode_length_s = 120.0" in train_block
     assert "_configure_tron_camp_task(self)" in train_block
     assert "_enable_terrain_aware_swing_height_reward(self)" in task_helper
 

@@ -101,6 +101,30 @@ class BetterTerrainGenerator(TerrainGenerator):
     sub_terrain_types = []
     _cell_counter = 0
 
+    def __init__(self, cfg: TerrainGeneratorCfg, device: str = "cpu"):
+        # Filled before the parent constructor finishes generating all cells.
+        # Offsets are relative to the cell's spawn origin.  The goal is the
+        # center of the finish zone; the range stores its inclusive x bounds.
+        self.terrain_goal_offsets = np.zeros((cfg.num_rows, cfg.num_cols, 2), dtype=np.float32)
+        self.terrain_finish_x_ranges = np.zeros((cfg.num_rows, cfg.num_cols, 2), dtype=np.float32)
+        super().__init__(cfg=cfg, device=device)
+
+    def _add_sub_terrain(
+        self,
+        mesh: trimesh.Trimesh,
+        origin: np.ndarray,
+        row: int,
+        col: int,
+        sub_terrain_cfg: SubTerrainBaseCfg,
+    ):
+        finish_zone_length = float(getattr(sub_terrain_cfg, "finish_zone_length", 1.0))
+        finish_x_max = max(float(mesh.bounds[1, 0] - origin[0]), 0.0)
+        finish_x_min = max(finish_x_max - finish_zone_length, 0.0)
+        self.terrain_finish_x_ranges[row, col] = (finish_x_min, finish_x_max)
+        self.terrain_goal_offsets[row, col, 0] = 0.5 * (finish_x_min + finish_x_max)
+        self.terrain_goal_offsets[row, col, 1] = 0.0
+        super()._add_sub_terrain(mesh, origin, row, col, sub_terrain_cfg)
+
     def _get_terrain_mesh(
         self, difficulty: float, cfg: SubTerrainBaseCfg
     ) -> tuple[trimesh.Trimesh, np.ndarray]:

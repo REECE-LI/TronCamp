@@ -1,2 +1,3 @@
 from .commands_cfg import UniformGaitCommandCfg
 from .gait_command import GaitCommand
+from .goal_velocity_command import GoalDirectedVelocityCommand

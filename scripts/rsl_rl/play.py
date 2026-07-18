@@ -27,6 +27,10 @@ parser.add_argument("--checkpoint_path", type=str, default=None, help="Relative 
 parser.add_argument("--training_terrain", action="store_true", default=False, help="Use the TronCamp training terrain.")
 parser.add_argument("--debug_spawn_z", action="store_true", default=False, help="Print terrain origin and robot root z diagnostics after environment reset.")
 parser.add_argument("--debug_motion", action="store_true", default=False, help="Print policy commands, actions, and root motion during play.")
+parser.add_argument("--goal_forward_speed", type=float, default=0.6, help="Forward speed for TronCamp Play goal steering.")
+parser.add_argument("--goal_distance", type=float, default=100.0, help="Fallback goal distance when terrain endpoint metadata is unavailable.")
+parser.add_argument("--goal_heading_kp", type=float, default=1.5, help="Heading-error P gain for TronCamp Play.")
+parser.add_argument("--goal_yaw_rate_kd", type=float, default=0.15, help="Yaw-rate D gain for TronCamp Play.")
 
 # append RSL-RL cli arguments
 cli_args.add_rsl_rl_args(parser)
@@ -57,6 +61,7 @@ from isaaclab_rl.rsl_rl import RslRlOnPolicyRunnerCfg, RslRlVecEnvWrapper
 # Import extensions to set up environment tasks
 import bipedal_locomotion  # noqa: F401
 from bipedal_locomotion.utils.wrappers.rsl_rl import RslRlPpoAlgorithmMlpCfg, export_mlp_as_onnx, export_policy_as_jit, export_encoder_as_jit
+from bipedal_locomotion.utils.goal_velocity import goal_velocity_pd_command, x_in_finish_range
 
 
 def apply_training_terrain(env_cfg: ManagerBasedRLEnvCfg):
@@ -189,6 +194,44 @@ def main():
     commands = obs_dict.get("commands") 
 
     keyboard_control = args_cli.task == "Isaac-Limx-SFYG-TRON2A-TronCamp-Keyboard-Play-v0"
+    goal_pd_control = args_cli.task == "Isaac-Limx-SFYG-TRON2A-TronCamp-Play-v0"
+    goal_xy = None
+    finish_x_range_w = None
+    if goal_pd_control:
+        robot = env.unwrapped.scene["robot"]
+        terrain = env.unwrapped.scene.terrain
+        terrain_generator = getattr(terrain, "terrain_generator", None)
+        goal_offsets = getattr(terrain_generator, "terrain_goal_offsets", None)
+        if goal_offsets is not None and hasattr(terrain, "terrain_levels") and hasattr(terrain, "terrain_types"):
+            goal_offsets = torch.as_tensor(goal_offsets, device=robot.device, dtype=robot.data.root_pos_w.dtype)
+            terrain_indices = (terrain.terrain_levels, terrain.terrain_types)
+            selected_goal_offsets = goal_offsets[terrain_indices]
+            goal_xy = terrain.env_origins[:, :2] + selected_goal_offsets
+            finish_x_ranges = getattr(terrain_generator, "terrain_finish_x_ranges", None)
+            if finish_x_ranges is not None:
+                finish_x_ranges = torch.as_tensor(
+                    finish_x_ranges, device=robot.device, dtype=robot.data.root_pos_w.dtype
+                )
+                finish_x_range_w = terrain.env_origins[:, 0:1] + finish_x_ranges[terrain_indices]
+            else:
+                finish_x_range_w = torch.stack((goal_xy[:, 0] - 0.5, goal_xy[:, 0] + 0.5), dim=1)
+            goal_description = (
+                f"generated finish center distance="
+                f"{float(selected_goal_offsets[:, 0].min()):.2f}.."
+                f"{float(selected_goal_offsets[:, 0].max()):.2f} m"
+            )
+        else:
+            goal_xy = robot.data.root_pos_w[:, :2].clone()
+            goal_xy[:, 0] += args_cli.goal_distance
+            finish_x_range_w = torch.stack((goal_xy[:, 0] - 0.5, goal_xy[:, 0] + 0.5), dim=1)
+            goal_description = f"fallback distance={args_cli.goal_distance:.2f} m"
+        print(
+            "[INFO] TronCamp Play goal PD enabled:"
+            f" {goal_description},"
+            f" vx={args_cli.goal_forward_speed:.2f} m/s,"
+            f" kp={args_cli.goal_heading_kp:.2f},"
+            f" kd={args_cli.goal_yaw_rate_kd:.2f}"
+        )
     if not args_cli.headless:
         from bipedal_locomotion.utils.keyboard import Keyboard
         keyboard: Keyboard = Keyboard(env.unwrapped, control_base_velocity=keyboard_control)  # type: ignore
@@ -202,6 +245,20 @@ def main():
                 commands = keyboard.advance()
         # run everything in inference mode
         with torch.inference_mode():
+            if goal_pd_control:
+                robot = env.unwrapped.scene["robot"]
+                commands = goal_velocity_pd_command(
+                    robot.data.root_pos_w,
+                    robot.data.root_quat_w,
+                    robot.data.root_ang_vel_w,
+                    goal_xy,
+                    forward_speed=args_cli.goal_forward_speed,
+                    heading_kp=args_cli.goal_heading_kp,
+                    yaw_rate_kd=args_cli.goal_yaw_rate_kd,
+                    max_yaw_rate=0.6,
+                )
+                commands[x_in_finish_range(robot.data.root_pos_w, finish_x_range_w)] = 0.0
+                env.unwrapped.command_manager.get_command("base_velocity")[:] = commands
             # agent stepping
             debug_command = commands[0, :3].detach().clone() if args_cli.debug_motion else None
             est = encoder(obs_history)

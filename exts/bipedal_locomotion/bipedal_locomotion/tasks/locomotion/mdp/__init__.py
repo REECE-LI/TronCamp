@@ -6,3 +6,4 @@ from .events import *
 from .observations import *
 from .rewards import *
 from .terrain_aware import *
+from .terminations import *
