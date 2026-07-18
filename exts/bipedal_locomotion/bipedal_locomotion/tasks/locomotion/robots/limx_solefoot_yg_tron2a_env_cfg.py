@@ -524,7 +524,7 @@ class SFYG_TRON2A_TronCampEnvCfg(SFYG_TRON2A_BlindRoughEnvCfg):
         # track at the evaluation-aligned 0--0.8 m/s command range.
         self.episode_length_s = 120.0
         self.events.reset_robot_base.func = mdp.reset_root_state_on_terrain
-        self.events.reset_robot_base.params["pose_range"]["x"] = (0.0, 30.0)
+        self.events.reset_robot_base.params["pose_range"]["x"] = (0.0, 80.0)
         self.events.reset_robot_base.params["pose_range"]["y"] = (-0.1, 0.1)
         self.events.reset_robot_base.params["pose_range"]["yaw"] = (0.0, 0.0)
         assert self.curriculum.terrain_levels is not None
