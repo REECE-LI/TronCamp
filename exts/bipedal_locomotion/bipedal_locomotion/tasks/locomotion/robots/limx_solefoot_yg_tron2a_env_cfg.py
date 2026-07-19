@@ -185,20 +185,23 @@ def _enable_terrain_aware_foot_placement_rewards(self):
         "downward_channels": 3,
         "forward_azimuth_deg": 10.0,
         "azimuth_samples": 6,
+        # A feature must be absent for three consecutive 10 Hz LiDAR updates
+        # before another touchdown event of the same type can be rewarded.
+        "rearm_clear_updates": 3,
     }
     self.rewards.gully_crossing = RewTerm(
         func=mdp.TerrainAwareFootPlacementReward,
-        weight=1.0,
+        weight=0.05,
         params={"mode": "gully", **common_params},
     )
     self.rewards.down_stair_step = RewTerm(
         func=mdp.TerrainAwareFootPlacementReward,
-        weight=0.8,
+        weight=0.04,
         params={"mode": "down_stair", **common_params},
     )
     self.rewards.platform_landing = RewTerm(
         func=mdp.TerrainAwareFootPlacementReward,
-        weight=1.0,
+        weight=0.05,
         params={"mode": "up_platform", **common_params},
     )
 
@@ -259,10 +262,10 @@ def _configure_tron_camp_task(self):
             "asset_cfg": SceneEntityCfg("robot"),
         },
     )
-    self.rewards.action_smoothness.weight = -0.003
+    self.rewards.action_smoothness.weight = -0.01
     self.rewards.action_rate_l2.weight = -0.005
     self.rewards.gait_reward.weight = 1.2
-    self.rewards.feet_air_time.weight = 0.25
+    self.rewards.feet_air_time.weight = 0.75
     self.rewards.swing_foot_backward_velocity = RewTerm(
         func=mdp.swing_foot_backward_velocity_l2,
         weight=-0.2,

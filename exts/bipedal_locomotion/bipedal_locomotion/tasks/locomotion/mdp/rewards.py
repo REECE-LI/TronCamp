@@ -1213,6 +1213,7 @@ class TerrainAwareFootPlacementReward(ManagerTermBase):
             downward_channels=int(params["downward_channels"]),
             forward_azimuth_deg=float(params["forward_azimuth_deg"]),
             azimuth_samples=int(params["azimuth_samples"]),
+            rearm_clear_updates=int(params["rearm_clear_updates"]),
         )
 
     def reset(self, env_ids=None):
@@ -1235,6 +1236,7 @@ class TerrainAwareFootPlacementReward(ManagerTermBase):
         downward_channels,
         forward_azimuth_deg,
         azimuth_samples,
+        rearm_clear_updates,
     ) -> torch.Tensor:
         # Foot-placement output is a one-shot lift-off/touchdown event, while
         # RewardManager multiplies every term by dt.  Convert it to a rate so a

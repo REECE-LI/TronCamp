@@ -15,6 +15,8 @@ from .terrain_aware import (
     TERRAIN_FEATURE_GULLY,
     TERRAIN_FEATURE_UP_PLATFORM,
     classify_forward_height_profile,
+    feature_encounter_available,
+    update_feature_encounter_gate,
 )
 
 
@@ -46,6 +48,7 @@ class Fairy96FootPlacementPlanner:
         downward_channels: int,
         forward_azimuth_deg: float,
         azimuth_samples: int,
+        rearm_clear_updates: int,
     ):
         self.env = env
         self.asset: Articulation = env.scene[asset_cfg.name]
@@ -56,6 +59,9 @@ class Fairy96FootPlacementPlanner:
         self.profile_query_radius = float(profile_query_radius)
         self.nearest_k = int(nearest_k)
         self.base_target_height = float(base_target_height)
+        self.rearm_clear_updates = int(rearm_clear_updates)
+        if self.rearm_clear_updates < 1:
+            raise ValueError("rearm_clear_updates must be at least 1")
         self.estimator = get_fairy96_ground_estimator(
             env,
             sensor_cfg.name,
@@ -84,6 +90,8 @@ class Fairy96FootPlacementPlanner:
         self.last_required_step = torch.zeros(env.num_envs, device=env.device)
         self.last_actual_step = torch.zeros(env.num_envs, device=env.device)
         self.last_success = torch.zeros(env.num_envs, dtype=torch.bool, device=env.device)
+        self.encounter_consumed = torch.zeros((env.num_envs, 3), dtype=torch.bool, device=env.device)
+        self.feature_clear_updates = torch.zeros((env.num_envs, 3), dtype=torch.long, device=env.device)
         self._last_update_step = -1
         self._last_profile_step = -1
 
@@ -97,6 +105,8 @@ class Fairy96FootPlacementPlanner:
         self.last_required_step[resolved] = 0.0
         self.last_actual_step[resolved] = 0.0
         self.last_success[resolved] = False
+        self.encounter_consumed[resolved] = False
+        self.feature_clear_updates[resolved] = 0
 
     @staticmethod
     def _interval_error(progress: torch.Tensor, lower: torch.Tensor, upper: torch.Tensor) -> torch.Tensor:
@@ -129,6 +139,12 @@ class Fairy96FootPlacementPlanner:
             self.profile_distances,
             root_pos[:, 2] - self.base_target_height,
         )
+        self.encounter_consumed, self.feature_clear_updates = update_feature_encounter_gate(
+            self.encounter_consumed,
+            self.feature_clear_updates,
+            feature,
+            self.rearm_clear_updates,
+        )
         self.current_feature.copy_(feature)
         self.current_landing_min.copy_(landing_min)
         self.current_landing_max.copy_(landing_max)
@@ -159,12 +175,14 @@ class Fairy96FootPlacementPlanner:
         feature = self.current_feature
         landing_min = self.current_landing_min
         landing_max = self.current_landing_max
+        encounter_available = feature_encounter_available(self.encounter_consumed, feature)
 
         for foot_index in range(feet_xy.shape[1]):
             latch = (
                 first_air[:, foot_index]
                 & ~self.active[:, foot_index]
-                & (feature > 0)
+                & ~self.active.any(dim=1)
+                & encounter_available
                 & (self.env.episode_length_buf > 2)
             )
             root_to_foot = torch.sum(
@@ -193,6 +211,8 @@ class Fairy96FootPlacementPlanner:
         ):
             feature_mask = self.mode == feature_id
             self.components[:, component_index] = ((shaping + touchdown_reward) * feature_mask).sum(dim=1)
+            completed = (touchdown_active & feature_mask).any(dim=1)
+            self.encounter_consumed[completed, component_index] = True
 
         landed = touchdown_active.any(dim=1)
         landed_foot = touchdown_active.to(torch.int64).argmax(dim=1)

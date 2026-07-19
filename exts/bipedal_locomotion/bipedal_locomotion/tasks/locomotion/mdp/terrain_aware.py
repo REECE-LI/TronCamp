@@ -23,6 +23,45 @@ def sparse_event_reward_rate(event_reward: torch.Tensor, step_dt: float) -> torc
     return event_reward / dt
 
 
+def update_feature_encounter_gate(
+    consumed: torch.Tensor,
+    clear_updates: torch.Tensor,
+    current_feature: torch.Tensor,
+    rearm_clear_updates: int,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Re-arm consumed terrain features after consecutive clear profile updates."""
+    if consumed.ndim != 2 or consumed.dtype != torch.bool:
+        raise ValueError("consumed must be a bool tensor with shape [env, feature]")
+    if clear_updates.shape != consumed.shape:
+        raise ValueError("clear_updates must match consumed shape")
+    if current_feature.shape != (consumed.shape[0],):
+        raise ValueError("current_feature must have shape [env]")
+    required = int(rearm_clear_updates)
+    if required < 1:
+        raise ValueError("rearm_clear_updates must be at least 1")
+
+    feature_ids = torch.arange(1, consumed.shape[1] + 1, device=consumed.device)
+    present = current_feature.unsqueeze(1) == feature_ids.unsqueeze(0)
+    next_clear_updates = torch.where(
+        present,
+        torch.zeros_like(clear_updates),
+        torch.clamp(clear_updates + 1, max=required),
+    )
+    next_consumed = consumed & (next_clear_updates < required)
+    return next_consumed, next_clear_updates
+
+
+def feature_encounter_available(consumed: torch.Tensor, current_feature: torch.Tensor) -> torch.Tensor:
+    """Return whether the currently classified feature can start one planned step."""
+    if consumed.ndim != 2 or consumed.dtype != torch.bool:
+        raise ValueError("consumed must be a bool tensor with shape [env, feature]")
+    if current_feature.shape != (consumed.shape[0],):
+        raise ValueError("current_feature must have shape [env]")
+    valid = (current_feature > 0) & (current_feature <= consumed.shape[1])
+    feature_index = (current_feature - 1).clamp(min=0, max=consumed.shape[1] - 1)
+    return valid & ~consumed.gather(1, feature_index.unsqueeze(1)).squeeze(1)
+
+
 def classify_forward_height_profile(
     heights: torch.Tensor,
     valid: torch.Tensor,

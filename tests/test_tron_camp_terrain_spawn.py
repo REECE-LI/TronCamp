@@ -83,7 +83,7 @@ def test_tron_camp_resets_root_above_raycast_terrain_height():
     train_block = train_block.split("class SFYG_TRON2A_TronCampEnvCfg_PLAY", 1)[0]
     keyboard_block = cfg_source.split("class SFYG_TRON2A_TronCampKeyboardEnvCfg_PLAY", 1)[1]
     assert "self.events.reset_robot_base.func = mdp.reset_root_state_on_terrain" in train_block
-    assert 'self.events.reset_robot_base.params["pose_range"]["x"] = (0.0, 66.0)' in train_block
+    assert 'self.events.reset_robot_base.params["pose_range"]["x"] = (0.0, 80.0)' in train_block
     assert "self.events.reset_robot_base.func = mdp.reset_root_state_on_terrain" in keyboard_block
 
 
@@ -129,7 +129,7 @@ def test_tron_camp_uses_terrain_relative_height_and_progress_rewards():
     assert "func=mdp.yaw_rate_overspeed_l2" in task_helper
     assert '"max_yaw_rate": 0.6' in task_helper
     assert '"command_name": "base_velocity"' in task_helper
-    assert "self.rewards.action_smoothness.weight = -0.003" in task_helper
+    assert "self.rewards.action_smoothness.weight = -0.01" in task_helper
     assert "self.rewards.action_rate_l2.weight = -0.005" in task_helper
     assert "_enable_terrain_aware_swing_height_reward(self, max_height=0.60)" in task_helper
     assert '"profile_query_radius": 0.18' in cfg_source
@@ -150,9 +150,12 @@ def test_tron_camp_only_uses_lidar_foot_placement_rewards():
     assert 'params={"mode": "gully", **common_params}' in placement_helper
     assert 'params={"mode": "down_stair", **common_params}' in placement_helper
     assert 'params={"mode": "up_platform", **common_params}' in placement_helper
+    assert '"rearm_clear_updates": 3' in placement_helper
+    assert "weight=0.05" in placement_helper
+    assert "weight=0.04" in placement_helper
     assert "_enable_terrain_aware_foot_placement_rewards(self)" not in stair_helper
     assert "_enable_terrain_aware_foot_placement_rewards(self)" in camp_helper
-    assert "self.rewards.feet_air_time.weight = 0.25" in camp_helper
+    assert "self.rewards.feet_air_time.weight = 0.75" in camp_helper
 
 
 def test_tron_camp_play_disables_world_frame_gait_height_reward():

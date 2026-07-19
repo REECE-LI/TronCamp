@@ -58,6 +58,35 @@ def test_sparse_event_reward_rejects_non_positive_step_dt():
         raise AssertionError("expected non-positive step_dt to be rejected")
 
 
+def test_feature_encounter_rearms_only_after_consecutive_clear_updates():
+    consumed = torch.tensor([[False, False, True]])
+    clear_updates = torch.zeros(1, 3, dtype=torch.long)
+
+    consumed, clear_updates = terrain_aware.update_feature_encounter_gate(
+        consumed, clear_updates, torch.tensor([terrain_aware.TERRAIN_FEATURE_UP_PLATFORM]), 3
+    )
+    assert consumed[0, 2]
+    assert clear_updates[0, 2] == 0
+    assert not terrain_aware.feature_encounter_available(
+        consumed, torch.tensor([terrain_aware.TERRAIN_FEATURE_UP_PLATFORM])
+    ).item()
+
+    for expected_clear_count in (1, 2):
+        consumed, clear_updates = terrain_aware.update_feature_encounter_gate(
+            consumed, clear_updates, torch.tensor([terrain_aware.TERRAIN_FEATURE_FLAT]), 3
+        )
+        assert consumed[0, 2]
+        assert clear_updates[0, 2] == expected_clear_count
+
+    consumed, clear_updates = terrain_aware.update_feature_encounter_gate(
+        consumed, clear_updates, torch.tensor([terrain_aware.TERRAIN_FEATURE_FLAT]), 3
+    )
+    assert not consumed[0, 2]
+    assert terrain_aware.feature_encounter_available(
+        consumed, torch.tensor([terrain_aware.TERRAIN_FEATURE_UP_PLATFORM])
+    ).item()
+
+
 def test_backward_foot_velocity_penalty_only_applies_during_swing():
     penalty = terrain_aware.masked_backward_foot_velocity_l2(
         foot_velocity_w=torch.tensor(
@@ -157,6 +186,8 @@ def test_foot_placement_planner_latches_targets_and_rewards_touchdown():
     assert "self.previous_error - error" in source
     assert "progress >= self.target_min" in source
     assert "progress <= self.target_max" in source
+    assert "~self.active.any(dim=1)" in source
+    assert "self.encounter_consumed[completed, component_index] = True" in source
 
 
 def test_terrain_aware_reward_call_accepts_captured_reward_params():
