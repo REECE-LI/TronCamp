@@ -161,6 +161,18 @@ def test_tron_camp_play_disables_world_frame_gait_height_reward():
     assert "self.terminations.time_out = None" in play_block
 
 
+def test_tron_camp_play_camera_follows_robot():
+    cfg_source = SFYG_CFG.read_text()
+    play_block = cfg_source.split("class SFYG_TRON2A_TronCampEnvCfg_PLAY", 1)[1]
+    play_block = play_block.split("class SFYG_TRON2A_TronCampKeyboardEnvCfg_PLAY", 1)[0]
+
+    assert 'self.viewer.origin_type = "asset_root"' in play_block
+    assert 'self.viewer.asset_name = "robot"' in play_block
+    assert "self.viewer.env_index = 0" in play_block
+    assert "self.viewer.eye = (-4.5, -3.0, 2.4)" in play_block
+    assert "self.viewer.lookat = (0.8, 0.0, 0.75)" in play_block
+
+
 def test_tron_camp_curriculum_uses_episode_spawn_baseline():
     source = CURRICULUMS.read_text()
     cfg_source = SFYG_CFG.read_text()

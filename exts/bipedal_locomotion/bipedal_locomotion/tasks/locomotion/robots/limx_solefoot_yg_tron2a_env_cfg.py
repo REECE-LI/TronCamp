@@ -572,6 +572,14 @@ class SFYG_TRON2A_TronCampEnvCfg_PLAY(SFYG_TRON2A_BlindRoughEnvCfg_PLAY):
     def __post_init__(self):
         super().__post_init__()
         _apply_tron_camp_terrain(self)
+        # Keep the robot framed throughout the long TronCamp course.  Tracking
+        # the root position gives a stable third-person view: the camera moves
+        # with the robot, but does not inherit its roll, pitch, or yaw.
+        self.viewer.origin_type = "asset_root"
+        self.viewer.asset_name = "robot"
+        self.viewer.env_index = 0
+        self.viewer.eye = (-4.5, -3.0, 2.4)
+        self.viewer.lookat = (0.8, 0.0, 0.75)
         self.events.reset_robot_base.func = mdp.reset_root_state_on_terrain
         self.curriculum.terrain_levels = None
         _configure_tron_camp_task(self)

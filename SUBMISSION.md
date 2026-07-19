@@ -1,6 +1,6 @@
 # TronCamp 模型提交
 
-以下命令用于提交当前 `goal_pd_from_23000` 训练结果。为避免将队伍令牌提交到 Git，先把令牌保存到当前终端的环境变量中：
+以下命令用于提交 `platform_swing_fix_from_40500/model_43000.pt` 训练结果。为避免将队伍令牌提交到 Git，先把令牌保存到当前终端的环境变量中：
 
 ```bash
 export TRON_TOKEN='<你的队伍令牌>'
@@ -10,8 +10,8 @@ export TRON_TOKEN='<你的队伍令牌>'
 
 ```bash
 python solution_dir/build_policy.py \
-  --actor logs/rsl_rl/sfyg_tron_2a_tron_camp/2026-07-18_11-43-01_goal_pd_from_23000_submit/exported/policy.pt \
-  --encoder logs/rsl_rl/sfyg_tron_2a_tron_camp/2026-07-18_11-43-01_goal_pd_from_23000_submit/exported/encoder.pt \
+  --actor logs/rsl_rl/sfyg_tron_2a_tron_camp/2026-07-19_16-25-23_platform_swing_fix_from_40500/exported/policy.pt \
+  --encoder logs/rsl_rl/sfyg_tron_2a_tron_camp/2026-07-19_16-25-23_platform_swing_fix_from_40500/exported/encoder.pt \
   --output solution_dir/policy.pt && \
 python submit.py \
   --token="$TRON_TOKEN" \
