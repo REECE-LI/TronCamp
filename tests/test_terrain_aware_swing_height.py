@@ -41,6 +41,23 @@ def test_swing_height_target_is_flat_in_deadband_and_clamped_on_slopes():
     assert torch.allclose(targets, torch.tensor([0.18, 0.30, 0.30, 0.30, 0.45, 0.45]))
 
 
+def test_sparse_event_reward_cancels_reward_manager_dt_scaling():
+    event_reward = torch.tensor([1.0, -0.5, 0.0])
+
+    reward_rate = terrain_aware.sparse_event_reward_rate(event_reward, step_dt=0.02)
+
+    torch.testing.assert_close(reward_rate * 0.02, event_reward)
+
+
+def test_sparse_event_reward_rejects_non_positive_step_dt():
+    try:
+        terrain_aware.sparse_event_reward_rate(torch.ones(1), step_dt=0.0)
+    except ValueError as error:
+        assert "step_dt must be positive" in str(error)
+    else:
+        raise AssertionError("expected non-positive step_dt to be rejected")
+
+
 def test_backward_foot_velocity_penalty_only_applies_during_swing():
     penalty = terrain_aware.masked_backward_foot_velocity_l2(
         foot_velocity_w=torch.tensor(

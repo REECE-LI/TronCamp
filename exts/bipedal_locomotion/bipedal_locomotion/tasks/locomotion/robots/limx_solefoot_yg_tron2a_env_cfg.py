@@ -343,8 +343,8 @@ def _enable_arm_control(self):
             "body_cfg": SceneEntityCfg("robot", body_names=SFYG_LEG_TORSO_LINKS),
             "arm_cfg": SceneEntityCfg("robot", body_names=SFYG_ARM_LINKS),
             "component_weights": {
-                "body_momentum": 0.9,
-                "body_momentum_rate": 0.02,
+                "body_momentum": 0.09,
+                "body_momentum_rate": 0.002,
                 "arm_momentum": 0.9,
                 "arm_momentum_rate": 0.04,
                 "total_momentum": 0.9,
@@ -554,6 +554,9 @@ class SFYG_TRON2A_TronCampEnvCfg(SFYG_TRON2A_BlindRoughEnvCfg):
         # track at the evaluation-aligned 0--0.8 m/s command range.
         self.episode_length_s = 120.0
         self.events.reset_robot_base.func = mdp.reset_root_state_on_terrain
+        # The compact 93 m track starts its 4 m finish zone at x=89 m.
+        # Keep at least 23 m between the latest random spawn and the finish,
+        # matching the previous 107 m track's 0--80 m sampling margin.
         self.events.reset_robot_base.params["pose_range"]["x"] = (0.0, 80.0)
         self.events.reset_robot_base.params["pose_range"]["y"] = (-0.1, 0.1)
         self.events.reset_robot_base.params["pose_range"]["yaw"] = (0.0, 0.0)

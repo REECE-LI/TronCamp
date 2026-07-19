@@ -23,6 +23,7 @@ from bipedal_locomotion.tasks.locomotion.mdp.terrain_foot_placement import (
 from bipedal_locomotion.tasks.locomotion.mdp.terrain_aware import (
     masked_backward_foot_velocity_l2,
     relative_com_height_excess_l2,
+    sparse_event_reward_rate,
     terrain_aware_swing_height_target,
 )
 
@@ -1235,7 +1236,10 @@ class TerrainAwareFootPlacementReward(ManagerTermBase):
         forward_azimuth_deg,
         azimuth_samples,
     ) -> torch.Tensor:
-        return self.planner.component(self.mode)
+        # Foot-placement output is a one-shot lift-off/touchdown event, while
+        # RewardManager multiplies every term by dt.  Convert it to a rate so a
+        # successful touchdown contributes +1 * weight instead of +dt * weight.
+        return sparse_event_reward_rate(self.planner.component(self.mode), env.step_dt)
 
 
 class TerrainAwareSwingHeightReward(ManagerTermBase):

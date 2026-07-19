@@ -31,7 +31,7 @@ def test_training_terrain_records_each_generated_finish_for_play_pd():
     assert "finish_x_max - finish_zone_length" in source
 
 
-def test_all_tracks_use_the_fixed_107_m_s1_to_finish_layout():
+def test_default_track_keeps_full_layout_and_tron_preset_compresses_flat_sections():
     source = MIXED_TERRAIN.read_text()
     tron_source = TRON_TERRAIN.read_text()
 
@@ -52,7 +52,11 @@ def test_all_tracks_use_the_fixed_107_m_s1_to_finish_layout():
     assert "platform_height_ranges: tuple = ((0.15, 0.25), (0.25, 0.35), (0.35, 0.45))" in source
     assert "rng.dirichlet(np.ones(gap_count))" in source
     assert "rng.shuffle" not in source
-    assert "cell_length=112.0" in tron_source
+    assert "_track.s1_flat_length = 12.0" in tron_source
+    assert "_track.s4_transition_length = 4.0" in tron_source
+    assert "_track.s7_flat_length = 6.0" in tron_source
+    assert "_track.track_length = 93.0" in tron_source
+    assert "cell_length=98.0" in tron_source
     assert "track.track_length = cell_length" not in source
     assert "if cell_length < track.track_length" in source
 
@@ -79,6 +83,7 @@ def test_tron_camp_resets_root_above_raycast_terrain_height():
     train_block = train_block.split("class SFYG_TRON2A_TronCampEnvCfg_PLAY", 1)[0]
     keyboard_block = cfg_source.split("class SFYG_TRON2A_TronCampKeyboardEnvCfg_PLAY", 1)[1]
     assert "self.events.reset_robot_base.func = mdp.reset_root_state_on_terrain" in train_block
+    assert 'self.events.reset_robot_base.params["pose_range"]["x"] = (0.0, 66.0)' in train_block
     assert "self.events.reset_robot_base.func = mdp.reset_root_state_on_terrain" in keyboard_block
 
 

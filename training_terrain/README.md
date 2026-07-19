@@ -1,9 +1,12 @@
 # 训练地形(TronCamp / HumanoidCamp)
 
-用于**训练**你的 TRON2 或 Oli 策略的宽阔/开放 IsaacLab 地形。每条赛道按固定顺序排列：
-20 m 平地 → 15 m 上坡 → 15 m 下坡 → 6 m 平地 → 10 m 上楼梯 → 10 m 下楼梯 →
-10 m 平地 → 17 m 三高台 → 4 m 终点。总长 107 m，区段顺序和长度固定；坡度、楼梯及
-三高台的高度、尺寸和间距按 cell 随机。
+用于**训练**你的 TRON2 或 Oli 策略的宽阔/开放 IsaacLab 地形。赛道均按固定的 S1--S8
+顺序排列，坡度、楼梯及三高台的高度、尺寸和间距按 cell 随机。
+
+- TRON2 紧凑预设：12 m 平地 → 15 m 上坡 → 15 m 下坡 → 4 m 过渡 → 10 m 上楼梯 →
+  10 m 下楼梯 → 6 m 平地 → 17 m 三高台 → 4 m 终点，总长 93 m。
+- Oli 默认预设：20 m 平地 → 15 m 上坡 → 15 m 下坡 → 6 m 过渡 → 10 m 上楼梯 →
+  10 m 下楼梯 → 10 m 平地 → 17 m 三高台 → 4 m 终点，总长 107 m。
 
 你是在**固定评测赛道上被评分的**,而非这个地形。在这里训练是为了泛化。
 
@@ -52,4 +55,5 @@ cfg = make_training_terrain_cfg(width=8.0, num_rows=20, num_cols=20, track_cfg=t
 
 - `width` —— mesh 走廊宽度(默认 8 m TRON2 / 7 m Oli;评测走廊为 3 m / 5 m)。
 - `slope_angle_deg_range`、楼梯范围和 `platform_*_range` —— 按 cell 随机的内部参数。
-- `cell_length` 是 X 向排列步长，必须不小于 107 m；默认 112 m，形成 5 m 地图间隔。
+- `cell_length` 是 X 向排列步长，必须不小于对应的 `track_length`。TRON2 使用 98 m、
+  Oli 使用 112 m，均保留 5 m 地图间隔。

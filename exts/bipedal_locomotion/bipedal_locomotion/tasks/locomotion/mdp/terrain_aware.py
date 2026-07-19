@@ -9,6 +9,20 @@ TERRAIN_FEATURE_DOWN_STAIR = 2
 TERRAIN_FEATURE_UP_PLATFORM = 3
 
 
+def sparse_event_reward_rate(event_reward: torch.Tensor, step_dt: float) -> torch.Tensor:
+    """Convert a one-shot event value into a rate for Isaac Lab's reward manager.
+
+    Isaac Lab multiplies every reward term by ``dt``.  Dense rewards are rates,
+    so that behavior is desirable for them.  A touchdown value is already the
+    intended one-shot episode contribution and must be divided by ``dt`` here
+    to avoid being reduced to two percent of its configured weight.
+    """
+    dt = float(step_dt)
+    if dt <= 0.0:
+        raise ValueError(f"step_dt must be positive, got {dt}")
+    return event_reward / dt
+
+
 def classify_forward_height_profile(
     heights: torch.Tensor,
     valid: torch.Tensor,

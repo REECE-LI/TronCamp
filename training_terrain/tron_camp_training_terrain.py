@@ -16,13 +16,18 @@ TRON2_SPAWN_Z = 0.966
 # 比 3 m 的评测走廊更宽，让学习中的策略有横向回旋余地。
 TRACK_WIDTH = 8.0
 
-# 按固定 S1--S8 分段生成；坡度、楼梯和平台内部参数按 cell 随机。
+# 按固定 S1--S8 分段生成；压缩纯平地区段，让单位训练距离包含更多障碍。
+# 障碍本身的长度保持不变，避免改变坡度、楼梯和高台的通过动作。
 _track = MixedTrackCfg()
+_track.s1_flat_length = 12.0
+_track.s4_transition_length = 4.0
+_track.s7_flat_length = 6.0
+_track.track_length = 93.0
 
 # 10 x 10 = 100 条各自独立随机化的赛道（难度随行递增）。按你的 GPU 调整。
 TRON_CAMP_TRAINING_TERRAIN_CFG = make_training_terrain_cfg(
     width=TRACK_WIDTH,
-    cell_length=112.0,  # 107 m 赛道 + 5 m X 向隔离空隙
+    cell_length=98.0,  # 93 m 紧凑赛道 + 5 m X 向隔离空隙
     num_rows=10,
     num_cols=10,
     base_seed=0,
