@@ -19,6 +19,7 @@ POLICY_FRAME_DIM = 60
 COMPACT_LIDAR_DIM = 16 * 36
 MAX_FORWARD_COMMAND = 0.8
 MAX_YAW_RATE_COMMAND = 0.6
+MAX_POLICY_ACTION = 80.0
 
 # Match the 16 distinct official channels used by the training observation.
 _VERTICAL_INDICES = (0, 2, 4, 7, 9, 11, 13, 15, 17, 20, 22, 24, 26, 28, 30, 33)
@@ -51,6 +52,7 @@ def _build_policy_frame(proprio: torch.Tensor, step_count: int) -> torch.Tensor:
         ),
         dim=-1,
     )
+    frame = torch.nan_to_num(frame, nan=0.0, posinf=100.0, neginf=-100.0).clamp(-100.0, 100.0)
     if frame.shape[-1] != POLICY_FRAME_DIM:
         raise RuntimeError(f"constructed policy frame has {frame.shape[-1]} values, expected {POLICY_FRAME_DIM}")
     return frame
@@ -66,12 +68,13 @@ def _compact_lidar(extero: torch.Tensor) -> torch.Tensor:
     compact = scan[:, _VERTICAL_INDICES][:, :, _HORIZONTAL_INDICES].reshape(
         extero.shape[0], COMPACT_LIDAR_DIM
     )
-    return compact.clamp(-2.0, 2.0)
+    return torch.nan_to_num(compact, nan=0.0, posinf=2.0, neginf=-2.0).clamp(-2.0, 2.0)
 
 
 def _policy_commands(proprio: torch.Tensor) -> torch.Tensor:
     """Extract evaluator commands and cap them at the training limits."""
     commands = proprio[:, 6:9].clone()
+    commands = torch.nan_to_num(commands, nan=0.0, posinf=0.0, neginf=0.0)
     commands[:, 0].clamp_(max=MAX_FORWARD_COMMAND)
     commands[:, 2].clamp_(min=-MAX_YAW_RATE_COMMAND, max=MAX_YAW_RATE_COMMAND)
     return commands
@@ -131,8 +134,16 @@ class AlgSolution:
             action = self.policy(history, policy_obs, commands)
         if action.ndim != 2 or action.shape != (proprio.shape[0], 16):
             raise RuntimeError(f"policy returned shape {tuple(action.shape)}, expected ({proprio.shape[0]}, 16)")
+        # Keep one unstable inference step from corrupting the simulator and
+        # turning all subsequent proprioception into NaN/Inf.
+        action = torch.nan_to_num(
+            action,
+            nan=0.0,
+            posinf=0.0,
+            neginf=0.0,
+        ).clamp(-MAX_POLICY_ACTION, MAX_POLICY_ACTION)
         if not torch.isfinite(action).all():
-            raise RuntimeError("policy returned non-finite actions")
+            raise RuntimeError("failed to sanitize non-finite policy actions")
 
         grippers = torch.zeros(action.shape[0], 2, dtype=action.dtype, device=action.device)
         official_action = torch.cat((action, grippers), dim=-1)

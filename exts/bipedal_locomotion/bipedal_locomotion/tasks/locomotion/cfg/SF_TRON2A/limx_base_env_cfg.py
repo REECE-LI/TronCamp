@@ -473,7 +473,7 @@ class TerminationsCfg:
     action_out_of_limits = DoneTerm(
         func=mdp.action_out_of_limits,
         params={
-            "threshold": 80.0,  # 动作绝对值超过5.0时终止
+            "threshold": 80.0,  # 动作绝对值超过 80.0 时终止
         }
     )
 

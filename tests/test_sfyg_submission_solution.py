@@ -76,6 +76,22 @@ def test_lidar_is_resampled_to_training_layout(solution_module):
     torch.testing.assert_close(compact, expected)
 
 
+def test_lidar_non_finite_values_are_sanitized(solution_module):
+    extero = torch.zeros(1, 96 * 360)
+    selected_raw_indices = [
+        solution_module._VERTICAL_INDICES[0] * 360 + solution_module._HORIZONTAL_INDICES[index]
+        for index in range(3)
+    ]
+    extero[0, selected_raw_indices[0]] = float("nan")
+    extero[0, selected_raw_indices[1]] = float("inf")
+    extero[0, selected_raw_indices[2]] = float("-inf")
+
+    compact = solution_module._compact_lidar(extero)
+
+    assert torch.isfinite(compact).all()
+    torch.testing.assert_close(compact[0, :3], torch.tensor([0.0, 2.0, -2.0]))
+
+
 def test_velocity_commands_are_capped_at_training_limits(solution_module):
     proprio = torch.zeros(3, 66)
     proprio[:, 6:9] = torch.tensor(
@@ -100,6 +116,15 @@ def test_velocity_commands_are_capped_at_training_limits(solution_module):
     )
     # Command extraction must not mutate the evaluator observation tensor.
     assert proprio[1, 6].item() == pytest.approx(1.2)
+
+
+def test_non_finite_commands_are_replaced_with_zero(solution_module):
+    proprio = torch.zeros(1, 66)
+    proprio[0, 6:9] = torch.tensor([float("nan"), float("inf"), float("-inf")])
+
+    commands = solution_module._policy_commands(proprio)
+
+    torch.testing.assert_close(commands, torch.zeros(1, 3))
 
 
 def test_solution_maps_composite_policy_output_to_official_actions(solution_module, tmp_path, monkeypatch):
@@ -133,6 +158,32 @@ def test_solution_maps_composite_policy_output_to_official_actions(solution_modu
             "damping": [8.0] * 6 + [40.0] * 2,
         },
     }
+
+
+def test_solution_sanitizes_and_clamps_unsafe_policy_actions(solution_module, tmp_path, monkeypatch):
+    class UnsafePolicy(torch.nn.Module):
+        def forward(self, history, policy_obs, commands):
+            output = torch.zeros(history.shape[0], 16)
+            output[:, :5] = torch.tensor([float("nan"), float("inf"), float("-inf"), 90.0, -90.0])
+            return output
+
+    policy_path = tmp_path / "policy.pt"
+    torch.jit.trace(
+        UnsafePolicy(),
+        (torch.zeros(1, 600), torch.zeros(1, 636), torch.zeros(1, 3)),
+    ).save(str(policy_path))
+    monkeypatch.setattr(solution_module, "POLICY_PATH", str(policy_path))
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    solution = solution_module.AlgSolution()
+    obs = {
+        "proprio": torch.zeros(1, 66),
+        "extero": torch.zeros(1, 96 * 360),
+    }
+
+    result = solution.predicts(obs, current_score=0.0)
+
+    assert result["action"][:5] == [0.0, 0.0, 0.0, 80.0, -80.0]
+    assert all(torch.isfinite(torch.tensor(result["action"])))
 
 
 def test_reset_clears_history_and_gait_phase(solution_module, tmp_path, monkeypatch):
@@ -206,9 +257,9 @@ def test_policy_builder_combines_encoder_and_actor(build_policy_module, tmp_path
     build_policy_module.build_policy(actor_path, encoder_path, output_path)
 
     composite = torch.jit.load(str(output_path))
-    history = torch.arange(600, dtype=torch.float32).unsqueeze(0)
-    policy_obs = torch.arange(636, dtype=torch.float32).unsqueeze(0) + 1000.0
-    commands = torch.arange(3, dtype=torch.float32).unsqueeze(0) + 2000.0
+    history = torch.linspace(-1.0, 1.0, 600).unsqueeze(0)
+    policy_obs = torch.linspace(-1.0, 1.0, 636).unsqueeze(0)
+    commands = torch.tensor([[0.5, 0.0, -0.3]])
     output = composite(history, policy_obs, commands)
     expected_input = torch.cat((history[:, :3], policy_obs, commands), dim=-1)
     torch.testing.assert_close(output, expected_input[:, :16])
@@ -239,3 +290,25 @@ def test_composite_policy_caps_velocity_commands(build_policy_module, tmp_path):
         torch.tensor([[1.2, 0.1, -0.9]]),
     )
     torch.testing.assert_close(output[:, :3], torch.tensor([[0.8, 0.1, -0.6]]))
+
+
+def test_composite_policy_sanitizes_inputs_and_actions(build_policy_module):
+    class ZeroEncoder(torch.nn.Module):
+        def forward(self, history):
+            return history[:, :3]
+
+    class UnsafeActor(torch.nn.Module):
+        def forward(self, actor_input):
+            output = torch.zeros(actor_input.shape[0], 16)
+            output[:, :5] = torch.tensor([float("nan"), float("inf"), float("-inf"), 90.0, -90.0])
+            return output
+
+    composite = build_policy_module.CompositePolicy(UnsafeActor(), ZeroEncoder())
+    output = composite(
+        torch.full((1, 600), float("nan")),
+        torch.full((1, 636), float("inf")),
+        torch.tensor([[float("nan"), float("inf"), float("-inf")]]),
+    )
+
+    assert torch.isfinite(output).all()
+    torch.testing.assert_close(output[0, :5], torch.tensor([0.0, 0.0, 0.0, 80.0, -80.0]))

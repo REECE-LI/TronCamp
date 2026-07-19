@@ -21,6 +21,7 @@ def test_all_sfyg_tasks_use_thirty_second_episodes():
     assert "self.episode_length_s = 30.0" in source
     assert "self.decimation = 4" in source
     assert "self.sim.dt = 0.005" in source
+    assert '"threshold": 80.0' in source
 
 
 def test_sfyg_stair_tasks_are_registered_with_stair_runner():
