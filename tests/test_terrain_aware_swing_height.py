@@ -41,6 +41,22 @@ def test_swing_height_target_is_flat_in_deadband_and_clamped_on_slopes():
     assert torch.allclose(targets, torch.tensor([0.18, 0.30, 0.30, 0.30, 0.45, 0.45]))
 
 
+def test_backward_foot_velocity_penalty_only_applies_during_swing():
+    penalty = terrain_aware.masked_backward_foot_velocity_l2(
+        foot_velocity_w=torch.tensor(
+            [
+                [[0.3, 0.0, 0.0], [-0.5, 0.0, 0.0]],
+                [[0.0, -0.6, 0.0], [0.0, 0.2, 0.0]],
+            ]
+        ),
+        forward_xy=torch.tensor([[1.0, 0.0], [0.0, 1.0]]),
+        swing_mask=torch.tensor([[True, True], [True, False]]),
+        backward_tolerance=0.1,
+    )
+
+    torch.testing.assert_close(penalty, torch.tensor([0.08, 0.25]))
+
+
 def test_forward_height_profile_classifies_gully_stair_and_platform():
     distances = torch.arange(1, 9, dtype=torch.float32) * 0.15
     heights = torch.tensor(

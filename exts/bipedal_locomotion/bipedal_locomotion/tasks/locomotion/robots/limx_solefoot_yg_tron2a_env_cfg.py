@@ -128,7 +128,7 @@ def _enable_lidar_observations(self):
     self.scene.height_scanner.update_period = 0.1
 
 
-def _enable_terrain_aware_swing_height_reward(self):
+def _enable_terrain_aware_swing_height_reward(self, max_height: float = 0.45):
     """Use one temporal Fairy96 ground estimator for base and swing clearance."""
     cache_params = {
         "cache_frames": 80,
@@ -157,7 +157,7 @@ def _enable_terrain_aware_swing_height_reward(self):
             "command_name": "gait_command",
             "nominal_height": 0.30,
             "min_height": 0.18,
-            "max_height": 0.45,
+            "max_height": max_height,
             "deadband": 0.02,
             "height_sigma": 0.01,
             "base_target_height": 0.7,
@@ -176,7 +176,7 @@ def _enable_terrain_aware_foot_placement_rewards(self):
         "asset_cfg": SceneEntityCfg("robot", body_names="ankle_pitch_.*"),
         "contact_sensor_cfg": SceneEntityCfg("contact_forces", body_names="ankle_pitch_.*"),
         "profile_distances": tuple(0.15 * index for index in range(1, 9)),
-        "profile_query_radius": 0.12,
+        "profile_query_radius": 0.18,
         "nearest_k": 8,
         "base_target_height": 0.7,
         "cache_frames": 80,
@@ -217,7 +217,7 @@ def _configure_stair_task(self):
 
 def _configure_tron_camp_task(self):
     """Apply task semantics shared by TronCamp train and play."""
-    _enable_terrain_aware_swing_height_reward(self)
+    _enable_terrain_aware_swing_height_reward(self, max_height=0.60)
     _enable_terrain_aware_foot_placement_rewards(self)
     self.commands.base_velocity.heading_command = False
     self.commands.base_velocity.rel_heading_envs = 0.0
@@ -263,6 +263,16 @@ def _configure_tron_camp_task(self):
     self.rewards.action_rate_l2.weight = -0.005
     self.rewards.gait_reward.weight = 1.2
     self.rewards.feet_air_time.weight = 0.25
+    self.rewards.swing_foot_backward_velocity = RewTerm(
+        func=mdp.swing_foot_backward_velocity_l2,
+        weight=-0.2,
+        params={
+            "gait_command_name": "gait_command",
+            "base_command_name": "base_velocity",
+            "backward_tolerance": 0.05,
+            "asset_cfg": SceneEntityCfg("robot", body_names="ankle_pitch_.*"),
+        },
+    )
     self.rewards.knee_joint_orientation.weight = -0.6
     self.rewards.orientation_exp_knee.weight = 0.1
 

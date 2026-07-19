@@ -134,6 +134,31 @@ def terrain_aware_swing_height_target(
     return torch.clamp(nominal_height + delta, min=min_height, max=max_height)
 
 
+def masked_backward_foot_velocity_l2(
+    foot_velocity_w: torch.Tensor,
+    forward_xy: torch.Tensor,
+    swing_mask: torch.Tensor,
+    *,
+    backward_tolerance: float = 0.05,
+) -> torch.Tensor:
+    """Penalize backward world-frame foot velocity during commanded swing only."""
+    if foot_velocity_w.ndim != 3 or foot_velocity_w.shape[-1] < 2:
+        raise ValueError("foot_velocity_w must have shape [env, foot, xyz]")
+    if forward_xy.shape != (foot_velocity_w.shape[0], 2):
+        raise ValueError("forward_xy must have shape [env, 2]")
+    if swing_mask.shape != foot_velocity_w.shape[:2]:
+        raise ValueError("swing_mask must have shape [env, foot]")
+
+    forward_velocity = torch.sum(
+        foot_velocity_w[..., :2] * forward_xy.unsqueeze(1), dim=-1
+    )
+    backward_speed = torch.clamp(
+        -forward_velocity - float(backward_tolerance), min=0.0
+    )
+    penalty = backward_speed.square() * swing_mask
+    return penalty.sum(dim=1) / swing_mask.sum(dim=1).clamp_min(1)
+
+
 def terrain_level_move_masks(
     distance: torch.Tensor,
     valid_start: torch.Tensor,

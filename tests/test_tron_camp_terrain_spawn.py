@@ -126,6 +126,10 @@ def test_tron_camp_uses_terrain_relative_height_and_progress_rewards():
     assert '"command_name": "base_velocity"' in task_helper
     assert "self.rewards.action_smoothness.weight = -0.003" in task_helper
     assert "self.rewards.action_rate_l2.weight = -0.005" in task_helper
+    assert "_enable_terrain_aware_swing_height_reward(self, max_height=0.60)" in task_helper
+    assert '"profile_query_radius": 0.18' in cfg_source
+    assert "self.rewards.swing_foot_backward_velocity = RewTerm(" in task_helper
+    assert "func=mdp.swing_foot_backward_velocity_l2" in task_helper
 
 
 def test_tron_camp_only_uses_lidar_foot_placement_rewards():

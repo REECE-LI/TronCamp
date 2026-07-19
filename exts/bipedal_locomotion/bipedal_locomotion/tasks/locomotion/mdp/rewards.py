@@ -21,6 +21,7 @@ from bipedal_locomotion.tasks.locomotion.mdp.terrain_foot_placement import (
     get_fairy96_foot_placement_planner,
 )
 from bipedal_locomotion.tasks.locomotion.mdp.terrain_aware import (
+    masked_backward_foot_velocity_l2,
     relative_com_height_excess_l2,
     terrain_aware_swing_height_target,
 )
@@ -162,6 +163,47 @@ def yaw_rate_overspeed_l2(
         torch.full_like(commanded_yaw_rate, max_yaw_rate),
     )
     return torch.square(torch.clamp(yaw_rate - allowed_yaw_rate, min=0.0))
+
+
+def swing_foot_backward_velocity_l2(
+    env: ManagerBasedRLEnv,
+    gait_command_name: str = "gait_command",
+    base_command_name: str = "base_velocity",
+    backward_tolerance: float = 0.05,
+    asset_cfg: SceneEntityCfg = SceneEntityCfg("robot"),
+) -> torch.Tensor:
+    """Penalize a swing foot moving backward along the robot's heading."""
+    asset: Articulation = env.scene[asset_cfg.name]
+    heading_quat = math_utils.yaw_quat(asset.data.root_quat_w)
+    forward_axis = torch.zeros(
+        (env.num_envs, 3), device=asset.device, dtype=asset.data.root_pos_w.dtype
+    )
+    forward_axis[:, 0] = 1.0
+    forward_xy = math_utils.quat_apply(heading_quat, forward_axis)[:, :2]
+
+    gait_params = env.command_manager.get_command(gait_command_name)
+    gait_indices = env.command_manager.get_term(gait_command_name).gait_indices
+    offsets = gait_params[:, 1]
+    durations = gait_params[:, 2]
+    foot_offsets = torch.zeros(
+        (env.num_envs, len(asset_cfg.body_ids)),
+        device=asset.device,
+        dtype=gait_indices.dtype,
+    )
+    if foot_offsets.shape[1] > 1:
+        foot_offsets[:, 1] = offsets
+    foot_phase = torch.remainder(gait_indices.unsqueeze(1) + foot_offsets, 1.0)
+    swing_mask = foot_phase > durations.unsqueeze(1)
+    standing = env.command_manager.get_term(base_command_name).is_standing_env
+    swing_mask &= ~standing.unsqueeze(1)
+
+    foot_velocity_w = asset.data.body_lin_vel_w[:, asset_cfg.body_ids]
+    return masked_backward_foot_velocity_l2(
+        foot_velocity_w,
+        forward_xy,
+        swing_mask,
+        backward_tolerance=backward_tolerance,
+    )
 
 
 def is_alive(env: ManagerBasedRLEnv) -> torch.Tensor:

@@ -125,7 +125,7 @@ def test_sfyg_tron_camp_train_uses_goal_directed_commands_and_terrain_curriculum
     assert "func=mdp.command_goal_reached" in train_block
     assert "self.episode_length_s = 120.0" in train_block
     assert "_configure_tron_camp_task(self)" in train_block
-    assert "_enable_terrain_aware_swing_height_reward(self)" in task_helper
+    assert "_enable_terrain_aware_swing_height_reward(self, max_height=0.60)" in task_helper
 
 
 def test_sfyg_stair_cfgs_enable_lidar_observations():
