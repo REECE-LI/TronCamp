@@ -560,9 +560,12 @@ class SFYG_TRON2A_TronCampEnvCfg(SFYG_TRON2A_BlindRoughEnvCfg):
         # The compact 93 m track starts its 4 m finish zone at x=89 m.
         # Keep at least 23 m between the latest random spawn and the finish,
         # matching the previous 107 m track's 0--80 m sampling margin.
-        self.events.reset_robot_base.params["pose_range"]["x"] = (0.0, 80.0)
-        self.events.reset_robot_base.params["pose_range"]["y"] = (-0.1, 0.1)
-        self.events.reset_robot_base.params["pose_range"]["yaw"] = (0.0, 0.0)
+        self.events.reset_robot_base.params["pose_range"]["x"] = (0.0, 0.0)
+        # Expose the policy to evaluation-like heading corrections at reset.
+        # The 8 m training track leaves enough room for lateral recovery, while
+        # these bounds stay inside the narrower 3 m evaluation corridor.
+        self.events.reset_robot_base.params["pose_range"]["y"] = (-1.1, 1.1)
+        self.events.reset_robot_base.params["pose_range"]["yaw"] = (-math.pi / 3, math.pi / 3)
         assert self.curriculum.terrain_levels is not None
         self.curriculum.terrain_levels.func = mdp.tron_camp_terrain_levels_vel
         self.curriculum.terrain_levels.params["downgrade_fraction"] = 0.5
@@ -575,7 +578,7 @@ class SFYG_TRON2A_TronCampEnvCfg(SFYG_TRON2A_BlindRoughEnvCfg):
             params={"command_name": "base_velocity"},
         )
         self.rewards.track_lin_vel_xy.weight = 2.0
-        self.rewards.track_ang_vel_z.weight = 1.5
+        self.rewards.track_ang_vel_z.weight = 2.0
         self.rewards.lin_vel_z.weight = -1.0
         self.rewards.ang_vel_xy.weight = -0.05
         self.rewards.action_rate_l2.weight = -0.01
