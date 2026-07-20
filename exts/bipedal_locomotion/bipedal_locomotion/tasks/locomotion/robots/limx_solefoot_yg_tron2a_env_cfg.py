@@ -610,6 +610,17 @@ class SFYG_TRON2A_TronCampEnvCfg_PLAY(SFYG_TRON2A_BlindRoughEnvCfg_PLAY):
     def __post_init__(self):
         super().__post_init__()
         _apply_tron_camp_terrain(self)
+        # Record a single course and keep the robot framed as it progresses.
+        self.scene.num_envs = 1
+        self.scene.terrain.terrain_generator = self.scene.terrain.terrain_generator.replace(
+            num_rows=1,
+            num_cols=1,
+        )
+        self.viewer.origin_type = "asset_root"
+        self.viewer.asset_name = "robot"
+        self.viewer.env_index = 0
+        self.viewer.eye = (-4.5, -3.0, 2.4)
+        self.viewer.lookat = (0.8, 0.0, 0.75)
         self.events.reset_robot_base.func = mdp.reset_root_state_on_terrain
         self.curriculum.terrain_levels = None
         _configure_tron_camp_task(self)
@@ -623,7 +634,7 @@ class SFYG_TRON2A_TronCampEnvCfg_PLAY(SFYG_TRON2A_BlindRoughEnvCfg_PLAY):
         self.terminations.time_out = None
 
         self.events.reset_robot_base.params["pose_range"] = {
-            "x": (45.0, 50.0),
+            "x": (0.0, 0.0),
             "y": (-0.7, 0.7),
             "yaw": (-math.pi / 6, math.pi / 6),
         }
