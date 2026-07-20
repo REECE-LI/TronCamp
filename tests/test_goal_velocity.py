@@ -76,3 +76,19 @@ def test_finish_zone_uses_inclusive_x_range_and_ignores_y():
     reached = goal_velocity.x_in_finish_range(root_pos_w, finish_x_range_w)
 
     assert torch.equal(reached, torch.tensor([True, True, False, False]))
+
+
+def test_finish_corridor_requires_valid_lateral_position():
+    root_pos_w = torch.tensor(
+        [[94.0, 1.5, 1.0], [99.0, -1.5, 1.0], [96.0, 1.51, 1.0], [93.99, 0.0, 1.0]]
+    )
+    finish_x_range_w = torch.tensor([[94.0, 99.0]]).repeat(4, 1)
+
+    reached = goal_velocity.in_finish_corridor(
+        root_pos_w,
+        finish_x_range_w,
+        centerline_y=torch.zeros(4),
+        half_width=1.5,
+    )
+
+    assert torch.equal(reached, torch.tensor([True, True, False, False]))

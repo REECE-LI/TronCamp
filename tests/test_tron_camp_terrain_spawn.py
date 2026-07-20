@@ -61,13 +61,36 @@ def test_default_track_keeps_full_layout_and_tron_preset_compresses_flat_section
     assert "if cell_length < track.track_length" in source
 
 
-def test_training_and_play_define_finish_by_robot_x_range():
+def test_training_and_play_require_finish_inside_scored_corridor():
     command_source = GOAL_COMMAND.read_text()
     play_source = PLAY.read_text()
 
     assert "self._finish_x_ranges" in command_source
-    assert "x_in_finish_range(self.robot.data.root_pos_w, finish_x_range_w)" in command_source
-    assert "commands[x_in_finish_range(robot.data.root_pos_w, finish_x_range_w)] = 0.0" in play_source
+    assert "in_finish_corridor(" in command_source
+    assert "in_finish_corridor(" in play_source
+    assert "half_width=1.5" in command_source
+    assert "half_width=1.5" in play_source
+
+
+def test_tron_camp_matches_scored_corridor_width_and_constraints():
+    terrain_source = TRON_TERRAIN.read_text()
+    rewards_source = REWARDS.read_text()
+    cfg_source = SFYG_CFG.read_text()
+    terminations_source = (
+        REPO_ROOT
+        / "exts/bipedal_locomotion/bipedal_locomotion/tasks/locomotion/mdp/terminations.py"
+    ).read_text()
+    task_helper = cfg_source.split("def _configure_tron_camp_task", 1)[1]
+    task_helper = task_helper.split("def _set_joint_obs_terms_to_controlled_joints", 1)[0]
+
+    assert "TRACK_WIDTH = 3.0" in terrain_source
+    assert "def lateral_corridor_deviation_l2(" in rewards_source
+    assert "def lateral_corridor_out_of_bounds(" in terminations_source
+    assert "self.rewards.lateral_corridor_deviation = RewTerm(" in task_helper
+    assert "weight=-2.0" in task_helper
+    assert 'params={"deadband": 0.25' in task_helper
+    assert "self.terminations.lateral_corridor_out_of_bounds = DoneTerm(" in task_helper
+    assert 'params={"half_width": 1.5' in task_helper
 
 
 def test_tron_camp_resets_root_above_raycast_terrain_height():
@@ -83,9 +106,9 @@ def test_tron_camp_resets_root_above_raycast_terrain_height():
     train_block = train_block.split("class SFYG_TRON2A_TronCampEnvCfg_PLAY", 1)[0]
     keyboard_block = cfg_source.split("class SFYG_TRON2A_TronCampKeyboardEnvCfg_PLAY", 1)[1]
     assert "self.events.reset_robot_base.func = mdp.reset_root_state_on_terrain" in train_block
-    assert 'self.events.reset_robot_base.params["pose_range"]["x"] = (0.0, 80.0)' in train_block
-    assert 'self.events.reset_robot_base.params["pose_range"]["y"] = (-0.75, 0.75)' in train_block
-    assert 'self.events.reset_robot_base.params["pose_range"]["yaw"] = (-math.pi / 3, math.pi / 3)' in train_block
+    assert 'self.events.reset_robot_base.params["pose_range"]["x"] = (45.0, 60.0)' in train_block
+    assert 'self.events.reset_robot_base.params["pose_range"]["y"] = (-0.7, 0.7)' in train_block
+    assert 'self.events.reset_robot_base.params["pose_range"]["yaw"] = (-math.pi / 6, math.pi / 6)' in train_block
     assert "self.events.reset_robot_base.func = mdp.reset_root_state_on_terrain" in keyboard_block
 
 

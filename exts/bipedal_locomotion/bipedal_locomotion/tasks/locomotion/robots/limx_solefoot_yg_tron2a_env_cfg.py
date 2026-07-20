@@ -242,6 +242,15 @@ def _configure_tron_camp_task(self):
         weight=0.5,
         params={"command_name": "base_velocity", "asset_cfg": SceneEntityCfg("robot")},
     )
+    self.rewards.lateral_corridor_deviation = RewTerm(
+        func=mdp.lateral_corridor_deviation_l2,
+        weight=-2.0,
+        params={"deadband": 0.25, "asset_cfg": SceneEntityCfg("robot")},
+    )
+    self.terminations.lateral_corridor_out_of_bounds = DoneTerm(
+        func=mdp.lateral_corridor_out_of_bounds,
+        params={"half_width": 1.5, "asset_cfg": SceneEntityCfg("robot")},
+    )
     self.rewards.forward_overspeed = RewTerm(
         func=mdp.forward_velocity_overspeed_l2,
         weight=-2.0,

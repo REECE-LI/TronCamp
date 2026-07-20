@@ -13,8 +13,8 @@ from mixed_terrain import MixedTrackCfg, make_training_terrain_cfg
 # TRON2 站高略低于 1 m；把 base 放在距地格原点上方约 0.97 m（与评测环境一致）。
 TRON2_SPAWN_Z = 0.966
 
-# 比 3 m 的评测走廊更宽，让学习中的策略有横向回旋余地。
-TRACK_WIDTH = 8.0
+# Match the scored corridor so leaving |y| <= 1.5 m is never a valid shortcut.
+TRACK_WIDTH = 3.0
 
 # 按固定 S1--S8 分段生成；压缩纯平地区段，让单位训练距离包含更多障碍。
 # 障碍本身的长度保持不变，避免改变坡度、楼梯和高台的通过动作。

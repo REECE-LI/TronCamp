@@ -126,6 +126,18 @@ def forward_velocity_positive(
     return torch.minimum(forward_velocity, commanded_velocity)
 
 
+def lateral_corridor_deviation_l2(
+    env: ManagerBasedRLEnv,
+    deadband: float = 0.25,
+    asset_cfg: SceneEntityCfg = SceneEntityCfg("robot"),
+) -> torch.Tensor:
+    """Penalize accumulated lateral displacement from the terrain centerline."""
+    asset: Articulation = env.scene[asset_cfg.name]
+    centerline_y = env.scene.terrain.env_origins[:, 1]
+    lateral_error = torch.abs(asset.data.root_pos_w[:, 1] - centerline_y)
+    return torch.square(torch.clamp(lateral_error - deadband, min=0.0))
+
+
 def forward_velocity_overspeed_l2(
     env: ManagerBasedRLEnv,
     command_name: str,

@@ -9,7 +9,7 @@ import torch
 
 from isaaclab.envs.mdp.commands.velocity_command import UniformVelocityCommand
 
-from bipedal_locomotion.utils.goal_velocity import goal_velocity_pd_command, x_in_finish_range
+from bipedal_locomotion.utils.goal_velocity import goal_velocity_pd_command, in_finish_corridor
 
 if TYPE_CHECKING:
     from isaaclab.envs import ManagerBasedEnv
@@ -96,7 +96,12 @@ class GoalDirectedVelocityCommand(UniformVelocityCommand):
     def _update_command(self, integrate_expected: bool = True):
         goal_xy = self._goal_xy()
         finish_x_range_w = self._finish_x_range_w(goal_xy)
-        self.goal_reached |= x_in_finish_range(self.robot.data.root_pos_w, finish_x_range_w)
+        self.goal_reached |= in_finish_corridor(
+            self.robot.data.root_pos_w,
+            finish_x_range_w,
+            goal_xy[:, 1],
+            half_width=1.5,
+        )
         self.is_standing_env[:] = self._sampled_standing_env | self.goal_reached
 
         command = goal_velocity_pd_command(

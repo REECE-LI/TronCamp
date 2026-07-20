@@ -15,6 +15,18 @@ def x_in_finish_range(root_pos_w: torch.Tensor, finish_x_range_w: torch.Tensor) 
     return (root_x >= finish_x_range_w[:, 0]) & (root_x <= finish_x_range_w[:, 1])
 
 
+def in_finish_corridor(
+    root_pos_w: torch.Tensor,
+    finish_x_range_w: torch.Tensor,
+    centerline_y: torch.Tensor,
+    half_width: float = 1.5,
+) -> torch.Tensor:
+    """Require both finish-line progress and a valid lateral corridor position."""
+    reached_x = x_in_finish_range(root_pos_w, finish_x_range_w)
+    reached_y = torch.abs(root_pos_w[:, 1] - centerline_y) <= half_width
+    return reached_x & reached_y
+
+
 def goal_velocity_pd_command(
     root_pos_w: torch.Tensor,
     root_quat_w: torch.Tensor,

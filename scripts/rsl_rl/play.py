@@ -61,7 +61,7 @@ from isaaclab_rl.rsl_rl import RslRlOnPolicyRunnerCfg, RslRlVecEnvWrapper
 # Import extensions to set up environment tasks
 import bipedal_locomotion  # noqa: F401
 from bipedal_locomotion.utils.wrappers.rsl_rl import RslRlPpoAlgorithmMlpCfg, export_mlp_as_onnx, export_policy_as_jit, export_encoder_as_jit
-from bipedal_locomotion.utils.goal_velocity import goal_velocity_pd_command, x_in_finish_range
+from bipedal_locomotion.utils.goal_velocity import goal_velocity_pd_command, in_finish_corridor
 
 
 def apply_training_terrain(env_cfg: ManagerBasedRLEnvCfg):
@@ -256,7 +256,14 @@ def main():
                     yaw_rate_kd=args_cli.goal_yaw_rate_kd,
                     max_yaw_rate=0.6,
                 )
-                commands[x_in_finish_range(robot.data.root_pos_w, finish_x_range_w)] = 0.0
+                commands[
+                    in_finish_corridor(
+                        robot.data.root_pos_w,
+                        finish_x_range_w,
+                        goal_xy[:, 1],
+                        half_width=1.5,
+                    )
+                ] = 0.0
                 env.unwrapped.command_manager.get_command("base_velocity")[:] = commands
             # agent stepping
             debug_command = commands[0, :3].detach().clone() if args_cli.debug_motion else None
