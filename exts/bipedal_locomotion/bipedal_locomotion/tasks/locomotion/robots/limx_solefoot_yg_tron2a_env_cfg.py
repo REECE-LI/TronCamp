@@ -604,7 +604,7 @@ class SFYG_TRON2A_TronCampEnvCfg_PLAY(SFYG_TRON2A_BlindRoughEnvCfg_PLAY):
         self.terminations.time_out = None
 
         self.events.reset_robot_base.params["pose_range"] = {
-            "x": (50.0, 60.0),
+            "x": (45.0, 50.0),
             "y": (-0.7, 0.7),
             "yaw": (-math.pi / 6, math.pi / 6),
         }
