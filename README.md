@@ -1,98 +1,329 @@
-# 选手资源包 —— TronCamp（TRON2）与 HumanoidCamp（Oli）
+# 当前 `base-51` 分支训练与奖励设计梳理(由Codex生成)
 
-**训练策略**、**构建 `solution.py`** 所需的一切，面向 TronCamp（TRON2）与 HumanoidCamp（Oli）两个
-基准。本目录是一个自包含的静态资源包；`manifest.json` 是供 Web 前端列出并链接这些资源的机器可读索引。
+> 分支：`base-51`  
+> HEAD：`a3e6694`  
+> 整理日期：2026-07-20  
+> 目标任务：`Isaac-Limx-SFYG-TRON2A-TronCamp-v0`
 
-## 内容
+## 1. 总体思路
 
-| 路径 | 说明 |
-| --- | --- |
-| [`training_terrain/`](training_terrain/) | 随机化、宽阔开放的训练地形（覆盖评测的全部地形要素；布局随机，避免过拟合单一赛道）。`TRON_CAMP_TRAINING_TERRAIN_CFG` / `HUMANOID_CAMP_TRAINING_TERRAIN_CFG`。 |
-| [`solution_guide/`](solution_guide/) | `solution_build_guide.md`（obs/action 接口约定、传感器索引表、速度指令）、`solution_template.py`、`obs_schema.py`。 |
-| [`SUBMISSION.md`](SUBMISSION.md) | 当前 TronCamp 模型的构建、提交及状态查询命令。 |
-| `manifest.json` | 全部资源 + 外部链接的索引（供 Web 前端使用）。 |
+当前方案不是让策略死记固定赛道，而是保留评测的障碍顺序，同时随机障碍参数，并把导航、感知、步态和课程学习连成闭环：
 
-## TRON2 开源仓库
+```text
+93 m 紧凑随机赛道（100 条并行）
+        ↓
+贴合真实 mesh 的随机出生
+        ↓
+终点方向 PD 速度指令
+        ↓
+Fairy96 + 10 帧本体历史
+        ↓
+速度估计器 + 16 关节全身策略
+        ↓
+速度/走廊/步态/地形落脚/稳定性奖励
+        ↓
+完赛升级、进度不足降级
+```
 
-| 仓库 | 用途 |
-| --- | --- |
-| [tron2_rl_lab](https://github.com/limx-tron2/tron2_rl_lab) | TRON2 强化学习训练框架 —— 在这里训练你的策略。 |
-| [TRON2_YG_LAB](https://github.com/limx-tron2/TRON2_YG_LAB) | TRON2 训练 Lab（YG 变体，含足式 `sfyg` 与轮足 `wfyg` 配置）。 |
-| [robot-description](https://github.com/limx-tron2/robot-description) | TRON2 机器人描述（URDF / 网格 / 配置）。 |
+最值得肯定的地方，是训练目标已经从“在复杂地形上不摔”转成了“在计分走廊内，按评测速度和方向控制完成整条路线”。
 
-## Oli 开源仓库
+## 2. 当前训练配置中的巧思
 
-| 仓库 | 用途 |
-| --- | --- |
-| [humanoid-description](https://github.com/limxdynamics/humanoid-description) | Oli 人形（串联）机器人描述（URDF / 网格 / 配置）；评测即采用该串联模型。 |
-| [humanoid-rl-deploy-python](https://github.com/limxdynamics/humanoid-rl-deploy-python) | 官方部署代码与参考 policy；可按需借鉴（不保证可直接用于本赛题）。 |
+### 2.1 评测顺序不变，障碍参数随机
 
-## 快速开始
+赛道按 S1–S8 固定顺序排列，但坡度、楼梯和高台几何按 cell 随机：
 
-1. **训练** —— 把训练地形接入你的环境（例如在 `tron2_rl_lab` 内）：
-   ```python
-   import sys; sys.path.insert(0, "participant_kit/training_terrain")
-   from tron_camp_training_terrain import TRON_CAMP_TRAINING_TERRAIN_CFG
-   env_cfg.scene.terrain = TRON_CAMP_TRAINING_TERRAIN_CFG   # 随机化、宽阔；但最终按固定的评测赛道评分
-   ```
-   Oli 人形请改用 `humanoid_camp_training_terrain.py`；机器人描述见上方「Oli 开源仓库」的
-   [humanoid-description](https://github.com/limxdynamics/humanoid-description)（串联模型）。训练时可
-   选用的相机 / 雷达内外参见下方 **「传感器参考（训练可选）」** 一节。
+| 分段 | 当前长度 | 随机内容 |
+|---|---:|---|
+| S1 平地 | 12 m | 固定 |
+| S2 上坡 | 15 m | 10–15° |
+| S3 下坡 | 15 m | 与上坡对称 |
+| S4 过渡 | 4 m | 固定 |
+| S5 上楼梯 | 10 m | 6–10 级，阶高 0.10–0.20 m，阶宽 0.28–0.34 m |
+| S6 下楼梯 | 10 m | 与上楼梯共用参数 |
+| S7 恢复平地 | 6 m | 固定 |
+| S8 三个高台 | 17 m | 高度、台面和间距随机 |
+| 终点区 | 4 m | 固定 |
 
-2. **构建你的方案** —— 复制 `solution_guide/solution_template.py` → `solution.py`，实现
-   `predicts(obs, current_score)`。阅读 `solution_guide/solution_build_guide.md` 里的**索引表**
-   （TRON2：proprio `[6:9]` 是朝向终点的速度指令，`action_dim = (D-12)//3`；Oli：`[6:10]`，`(D-13)//3`）。
+相较早期 107 m 赛道，当前把纯平地从 36 m 压缩到 22 m，障碍本身长度不变。这样提高了单位训练步数中的障碍样本密度，又不改变具体通过动作。
 
-3. 用提交 CLI **提交**：你的 `--code-dir` 根目录必须有 `solution.py`，权重通过
-   `--ckpt-file policy.pt` 提交（运行时会放在 `solution.py` 旁边）。`--robot` 选择赛题 ——
-   `sfyg_tron2a` / `wfyg_tron2a` = TRON2 腿式 / 轮足，`oli` = 人形。详见
-   `solution_guide/solution_build_guide.md` §6。
+赛道宽度已经收窄到 3 m，与 `|y| ≤ 1.5 m` 的计分走廊一致。训练同时生成 `10 × 10` 条随机赛道，难度随行递增，同一难度仍保留随机性。
 
-> 训练地形**刻意不是**评分赛道 —— 它随机化每一处布局，让你的策略学会泛化，而不是死记一条固定赛道。
+### 2.2 随机出生覆盖全赛道，并贴合地形表面
 
-## 传感器参考（训练可选）
+训练出生范围为：
 
-评测按各 `--robot` 的 obs 契约提供传感器（TRON2：`proprio` + `extero` + `image`；Oli：`proprio` + `head_depth`），
-**是否使用、如何使用由你决定**（obs/图像 key、索引表见 `solution_guide/solution_build_guide.md`
-[§2](solution_guide/solution_build_guide.md)/§3）。下表给出评测同款仿真中各传感器的**内外参**，便于你在训练侧复现
-相同的传感器布局。数值取自评测仿真 cfg 与机器人 USD（外参对应
-[robot-description](https://github.com/limx-tron2/robot-description) /
-[humanoid-description](https://github.com/limxdynamics/humanoid-description) 里的传感器 link）。
+- `x = 0–60 m`
+- `y = -0.2–0.2 m`
+- `yaw = -30–30°`
 
-> 约定：`base_link` 与 base IMU 同一原点，坐标轴 **x 前 / y 左 / z 上**；相机采用 ROS 光学约定（**+Z 为视线方向、+Y 向下**）；
-> 四元数按 `(w, x, y, z)` 给出。
+出生函数会从采样点向下 raycast，找到真实 mesh 表面，再放置机器人。这样从坡、楼梯或高台附近出生时不会悬空或嵌入地形，同时能直接为赛道后半段提供训练样本。
 
-### TRON2（TronCamp，评测默认套件）
+### 2.3 目标 PD 指令与评测导航方式对齐
 
-**外参**（相对 `base_link` ≡ base IMU）：
+训练不再独立随机 yaw command，而是每步根据机器人到终点的方向生成：
 
-| 传感器 | obs key | 挂载 link | pos (x, y, z) m | 姿态 |
-| --- | --- | --- | --- | --- |
-| 前视 D435i RGB-D | `head_rgb` / `head_depth` | `base_imu` | (0.22033, 0.01750, 0.18592) | rpy = (0, 2.2689, 0) rad（绕 y 俯仰） |
-| 下视 D435i RGB-D | `down_rgb` / `down_depth` | `d435_Link` | (0.09680, 0.01759, −0.00409) | quat = (0.2079, 0, 0.9781, 0)（底盘下视，光轴朝下、前倾约 24°） |
-| Fairy96 LiDAR | `extero` | `base_imu` | (0.18058, 0, 0.23876) | 单位姿态 (0, 0, 0) |
+- 前进速度：`0–0.8 m/s`
+- 航向 PD：`kp = 1.5`、`kd = 0.15`
+- yaw rate 上限：`±0.6 rad/s`
+- 偏航越大，前进指令按 `cos(heading_error)` 降低
+- 只有同时进入终点 x 区间且保持在 `|y| ≤ 1.5 m` 内，才算完成
 
-**内参**：
+这让策略训练时持续经历小幅方向修正，而不是只学直行。
 
-- **前视 / 下视 D435i（RGB-D）**：针孔相机，`focal_length` **11.04 mm**、`horizontal_aperture` **20.955 mm**、
-  分辨率 **640×480**（W×H）、裁剪范围 **(0.1, 10.0) m**、HFOV ≈ 87°。`*_rgb` 为 uint8 `HWC`，`*_depth` 为 float32（米，`inf→0`）。
-- **Fairy96 LiDAR**：**96** 通道 × **360**（`horizontal_res` 1.0°），垂直 FOV **±16°**（32°）、水平 FOV **±180°**、
-  `max_distance` **30 m**、刷新 0.1 s。`extero` 是展平的高度扫描，长度 96×360 = **34560**，可 `reshape(96, 360)` 得逐环高度。
+### 2.4 当前帧负责反应，历史编码器负责估速
 
-> 仿真是真机的近似：Fairy96 水平分辨率下采样到 1.0°（真机 0.25°）、量程截到 30 m（真机 150 m）；D435i 保持 640×480
-> （VFOV ≈ 71° vs 真机 58°，为 4:3 与 16:9 之差）。前视外参在评测仿真中以 Isaac `convention="world"` 加载（含 −π/2 光学修正）；
-> 下视相机以 `d435_Link` 位姿 + ROS 约定挂载（0 偏移）。此外还保留末端手眼相机 `ee_rgb`/`ee_depth`（`gripper_base_Link`，通用针孔）。
+策略输入分成两部分：
 
-### Oli（HumanoidCamp）
+- 当前观测：本体状态、步态相位、上一动作和 576 维 LiDAR；
+- 10 帧本体历史：每帧 60 维，共 600 维，由 `[256, 128]` MLP 编码成 3 维速度估计。
 
-**外参**：
+actor 输入是“速度估计 + 当前观测 + 速度指令”，避免直接把仿真真实线速度交给策略，也避免把高维 LiDAR 重复堆叠 10 帧。
 
-| 传感器 | obs key | 挂载 link | offset pos (x, y, z) m | offset 姿态 quat | 相对 base_link（默认站姿） |
-| --- | --- | --- | --- | --- | --- |
-| 头部 D435i 深度 | `head_depth` | `head_pitch_link` | (0.07453, 0.01750, 0.11500) | (0.3536, −0.6124, 0.6124, −0.3536)（ROS） | pos (0.0615, 0.0175, 0.702)，光轴前下俯视约 30° |
+### 2.5 LiDAR 保持输入维度不变地屏蔽相邻跑道
 
-**内参**：
+Fairy96 原始扫描为 `96 × 360`，策略确定性抽取 16 个向下通道和前向 36 个方位，得到 576 维。TronCamp 进一步把落点超出当前跑道中心线 `±1.5 m` 的射线替换为 `2.0`，不删除元素，因此旧网络结构仍兼容。
 
-- **头部 D435i 深度**：针孔（光线投射）深度相机，`focal_length` **10.6780 mm**、分辨率 **106×60**（W×H）、
-  `max_distance` **5.0 m**、仅深度（`distance_to_image_plane`，单位米）→ `head_depth` 形状 `(1, 60, 106, 1)`。
-- Oli **只暴露 `proprio` + `head_depth`**（无 RGB、无 LiDAR `extero`、无胸部相机）；IMU 位于 `base_link`。
+### 2.6 同一份时序地面图服务多个奖励
+
+系统从 Fairy96 稀疏抽取前方点云并缓存 80 帧，以世界坐标查询脚下和预计落点地面高度。机身高度、动态抬脚和落脚规划共享同一个 estimator：
+
+- 减少重复计算；
+- 保证不同奖励使用一致的地面估计；
+- 通过邻域中位数降低边缘射线和离群点影响；
+- 避免为 4096 环境构造巨大的四维临时张量。
+
+### 2.7 全身控制但对机械臂分区约束
+
+策略控制 10 个腿关节和 6 个机械臂关节。腿动作 scale 为 0.25，手臂为 0.15；夹爪保持锁定。机械臂没有简单套用所有腿部随机化与惩罚，而是单独配置默认位姿、功率、COM 运动、相对高度和角动量约束。
+
+### 2.8 课程学习真正以完赛为升级条件
+
+只有进入有效终点走廊才升级地形；未完赛且实际位移小于累计期望位移 50% 时降级。随机出生点会单独记录，所以不会把世界坐标误算为本回合进度。
+
+## 3. 奖励函数的整体设计
+
+当前奖励可以分为六层：
+
+```text
+任务方向：速度跟踪 + 正向推进 + 走廊约束
+步态结构：接触时序 + 腾空时间 + 动态抬脚
+障碍技能：沟槽 + 下台阶 + 高台落脚
+机体稳定：高度 + 姿态 + 竖直/横滚俯仰速度
+全身协调：机械臂 COM + 角动量 + 手臂位姿
+动作质量：动作变化 + 功率 + 力矩 + 脚滑 + 关节限位
+```
+
+这里需要先理解 Isaac Lab 的积分方式：普通 reward term 被当作“每秒奖励率”，RewardManager 最后会乘 `step_dt = 0.02`。落脚成功是一次性事件，因此代码先除以 `dt`，再让 RewardManager 乘回来，确保一次成功最终贡献正好是配置权重。
+
+## 4. 当前 TronCamp 奖励账本
+
+### 4.1 任务推进与方向控制
+
+| 奖励项 | 权重 | 当前信号 | 设计意图 |
+|---|---:|---|---|
+| `track_lin_vel_xy` | `+2.0` | 指数型线速度跟踪 | 服从前进速度指令 |
+| `track_ang_vel_z` | `+2.0` | 指数型 yaw rate 跟踪 | 强化 PD 转向执行能力 |
+| `forward_progress` | `+0.5` | `min(max(vx,0), command_vx)` | 提供明确前进梯度，又不鼓励超速 |
+| `lateral_corridor_deviation` | `-2.0` | `max(|y-center|-0.25,0)^2` | 允许中心附近小幅摆动，越偏惩罚越大 |
+| `forward_overspeed` | `-2.0` | 超过 `min(command+0.05,0.8)` 的平方 | 防止高速冲刺刷进度 |
+| `yaw_rate_overspeed` | `-2.0` | 超过 `min(|command|+0.05,0.6)` 的平方 | 防止转向过猛 |
+| `is_alive` | `+1.0` | 未触发 termination 时为 1 | 鼓励保持站立和延长有效运动 |
+
+这组设计的亮点是“跟踪奖励 + 截断进度奖励 + 超速惩罚”三者配合。只用进度会诱导冲刺，只用速度跟踪在困难障碍前梯度可能太弱；现在既有方向，也有速度边界。
+
+### 4.2 步态与摆动腿
+
+| 奖励项 | 权重 | 当前信号 | 设计意图 |
+|---|---:|---|---|
+| `gait_reward` | `+1.2` | 按 0.8 Hz、左右相差半周期的接触与足速时序 | 保持交替步态 |
+| `feet_air_time` | `+0.75` | 首次触地时奖励超过 0.5 s 的腾空时间 | 避免碎步，提高跨越能力 |
+| `terrain_aware_swing_height` | `+0.5` | 摆动脚跟踪地形相对 clearance 曲线 | 根据前方高度动态抬脚 |
+| `swing_foot_backward_velocity` | `-0.2` | 摆动期沿机体前向的负速度平方 | 防止抬脚后向后收腿、原地踏步 |
+
+动态抬脚目标为：
+
+```text
+target_clearance = clamp(0.30 + landing_ground - local_ground, 0.18, 0.60)
+```
+
+旧 gait reward 中基于世界绝对 z 的足高分量已关闭，避免与地形相对抬脚目标冲突。
+
+### 4.3 障碍落脚事件
+
+| 奖励项 | 权重 | 成功/失败事件 | 设计意图 |
+|---|---:|---|---|
+| `gully_crossing` | `+0.05` | 成功 `+1`，失败 `-0.5` | 跨沟后落在恢复平面 |
+| `down_stair_step` | `+0.04` | 成功 `+1`，失败 `-0.5` | 下台阶时落进安全区 |
+| `platform_landing` | `+0.05` | 成功 `+1`，失败 `-0.5` | 上高台时落进台面区 |
+
+LiDAR 剖面以 0.15 m 间隔查询 8 个前向位置。系统先分类障碍，再在脚离地时锁定落脚区；摆动过程中按落脚误差改善提供 shaping，首次触地结算成功或失败。
+
+一次性 gating 已加入：某一类障碍触发 touchdown 后会被标记为 consumed，只有连续 3 次 10 Hz LiDAR 更新没有再次看到该特征，才重新允许触发。这样避免同一高台区域被每一步重复刷奖励。
+
+### 4.4 机体稳定性
+
+| 奖励项 | 权重 | 作用 |
+|---|---:|---|
+| `base_height` | `-1.0` | 机身相对局部地面高度偏离 0.70 m |
+| `lin_vel_z` | `-1.0` | 抑制机身上下弹跳 |
+| `ang_vel_xy` | `-0.05` | 抑制 roll/pitch 角速度 |
+| `flat_orientation` | `-2.5` | 抑制机体 roll/pitch 倾斜 |
+| `feet_orientation_contact` | `-0.4` | 接触时保持脚底姿态合理 |
+| `foot_contact_force` | `-0.0008` | 限制过大冲击力 |
+
+`base_height` 使用 LiDAR 估计的局部地面，而不是世界 z，因此在坡面、高台和楼梯上不会因为地面抬升而错误惩罚机身。
+
+### 4.5 机械臂与角动量
+
+| 奖励项 | 权重 | 作用 |
+|---|---:|---|
+| `arm_deviation_l2` | `-0.05` | 防止手臂长期偏离默认姿态 |
+| `arm_power_l1` | `-2.5e-7` | 限制机械臂功耗 |
+| `arm_body_com_damping` | `-1.2` | 抑制手臂 COM 相对躯干 COM 的快速变化 |
+| `angular_momentum_stability` | `-1e-4` | 惩罚躯干、机械臂及整体角动量与变化率 |
+| `arm_com_height` | `-2.0` | 手臂 COM 高于躯干 0.65 m 后施加软惩罚 |
+
+当前角动量内部更关注机械臂与全身：body momentum 系数已降到 `0.09`，arm/total momentum 为 `0.9`。意图是允许腿和躯干完成必要的动态动作，同时重点约束手臂乱甩。
+
+### 4.6 动作、能耗和关节正则
+
+| 奖励项 | 权重 | 作用 |
+|---|---:|---|
+| `action_rate_l2` | `-0.01` | 惩罚相邻动作差分 |
+| `action_smoothness` | `-0.01` | 惩罚动作二阶差分，减少高频抖动 |
+| `feet_slide` | `-0.05` | 惩罚接触脚平移 |
+| `feet_ang_slide_penalty` | `-0.1` | 惩罚接触脚旋转 |
+| `feet_distance` | `+0.1` | 维持合理左右脚间距 |
+| `dof_torques_l2` | `-4e-7` | 限制力矩 |
+| `dof_vel_l2` | `-5e-5` | 限制关节速度 |
+| `dof_acc_l2` | `-5e-7` | 限制关节加速度 |
+| `dof_pos_limits` | `-0.2` | 避免接近关节位置限位 |
+| `dof_vel_limits` | `-0.025` | 避免接近速度限位 |
+| `dof_power_l1` | `-2.5e-7` | 限制腿部加权功率 |
+| `torques_smoothness_penalty` | `-1.5e-7` | 平滑执行器力矩 |
+| `knee_joint_orientation` | `-0.6` | 限制不期望方向的膝关节偏移 |
+| `orientation_exp_knee` | `+0.1` | 维持膝部朝向 |
+
+这里同时约束动作的一阶差分、二阶差分、关节加速度和力矩变化，目标是把“策略输出平滑”和“物理执行平滑”分开控制。
+
+## 5. termination 与奖励如何配合
+
+当前关键终止条件包括：
+
+- base 或大腿等非法接触；
+- 动作绝对值超过 80；
+- `|y-centerline| > 1.5 m` 越出计分走廊；
+- 到达有效终点走廊。
+
+越界和摔倒没有额外显式大额负奖励，主要通过当前步失去 `is_alive`，以及提前结束后损失未来累计回报来惩罚。这种做法能避免极大 terminal penalty 破坏 PPO 数值尺度，但信用分配依赖折扣回报。
+
+## 6. 当前奖励设计的优点
+
+1. **任务奖励与规则一致。** 速度、yaw、走廊和终点都围绕真实计分规则设计。
+2. **进度奖励不会鼓励超速。** `forward_progress` 被 command 截断，另有独立 overspeed 惩罚。
+3. **地形奖励使用相对高度。** 上坡、楼梯和高台不会被世界坐标误导。
+4. **稀疏事件已处理 dt。** 一次 touchdown 的权重具有直观含义，不会被 0.02 再缩小。
+5. **落脚事件已做一次性 gating。** 降低在同一障碍附近反复踏步刷分的风险。
+6. **走廊惩罚有 deadband。** 中心 ±0.25 m 内允许自然步态摆动，接近边缘才逐渐增强。
+7. **机械臂奖励与腿部分开。** 允许全身平衡，同时避免机械臂扰乱原有 locomotion 约束。
+
+## 7. 当前不足与潜在风险
+
+### 7.1 高优先级：缺少直接的完赛奖励
+
+到达终点目前是 termination 和 curriculum 升级条件，但没有一个明确的 `goal_reached` 一次性正奖励。策略主要从局部速度、存活和障碍动作获得回报，整条路线完成这个最终目标没有直接进入 reward。
+
+可能结果：局部步态和速度曲线变好，但 full-course success 不一定同步提高；困难障碍前保守存活可能比冒险完成更划算。
+
+### 7.2 高优先级：`is_alive` 可能放大保守或停滞策略
+
+`is_alive = +1.0` 是持续密集奖励，episode 最长 120 s。虽然速度跟踪和正向进度会推动前进，但在高风险障碍前，慢走、停顿或反复调整仍可能通过生存奖励获得不小回报。
+
+需要用数据判断，而不是只看总 reward：应同时观察平均前进速度、完成率、到终点时间和各障碍停滞时间。
+
+### 7.3 高优先级：奖励项很多，权重大小不能直接代表实际贡献
+
+当前约 40 个 reward term 的输出尺度差异很大：指数奖励通常在 0–1，角动量、力矩、加速度和接触力可能跨多个数量级。`-1e-4` 的角动量项未必比 `-0.01` 的动作项弱。
+
+如果只比较配置权重，很容易误判。真正需要比较的是：
+
+```text
+mean(raw_term × weight × dt)
+mean(abs(raw_term × weight × dt))
+该项占 episode 总回报的比例
+```
+
+### 7.4 落脚 gating 仍不是严格的“障碍实例 ID”
+
+当前 gating 依据“某类特征连续 3 次扫描消失”重新武装，而不是依据障碍的空间 ID。若同一高台因遮挡或分类抖动短暂被识别为 flat，0.3 s 后仍可能在同一障碍上重新触发；反过来，相邻两个同类障碍间隔太短时也可能无法及时 rearm。
+
+因此它显著改善了重复刷分，但还不能数学上保证“每个物理障碍严格一次”。
+
+### 7.5 地形分类只看狭窄前向剖面
+
+planner 使用前方约 ±10° 的稀疏点，并只把 0.75 m 内特征视为 actionable。机器人处于较大 yaw、横向恢复或斜着踏上高台时，真实落脚方向可能不在该剖面中。
+
+这会造成两类误差：看见了障碍但落脚区方向不对，或机器人正在跨越障碍但分类器暂时返回 flat。
+
+### 7.6 0.60 m 抬脚上限可能造成过度高抬腿
+
+训练最高平台约 0.45 m，目标公式 `0.30 + 高差` 会很快顶到 0.60 m 上限。高抬腿有助于避免撞台阶，但也会：
+
+- 增加能耗和竖直速度；
+- 放大机身俯仰与手臂补偿；
+- 降低步频和前进速度；
+- 与 action smoothness、功率和稳定性惩罚形成拉扯。
+
+应按障碍类型统计实际足尖最高 clearance，而不是只看 swing-height reward。
+
+### 7.7 `feet_air_time` 与固定 gait 可能限制快速恢复
+
+当前 gait 固定为 0.8 Hz、50% duty，`feet_air_time` 又奖励超过 0.5 s 的腾空时间。它有利于跨越障碍，但可能压制紧急小步、连续楼梯上的快速换脚和偏航恢复。
+
+### 7.8 机械臂奖励可能压制有用的反向摆臂
+
+机械臂同时受到默认位姿、COM 速度、角动量、功率和高度约束。这能防止乱甩，但也可能让手臂趋于僵硬，失去真正的全身动态平衡能力。尤其 `arm_body_com_damping = -1.2` 的相对尺度需要从训练日志确认。
+
+### 7.9 走廊终止是硬边界，边缘恢复样本仍有限
+
+`lateral_corridor_deviation` 提供连续梯度，但越过 1.5 m 后立即终止。策略能学会“不越界”，却不会学到越界后的恢复动作；同时当前训练初始化只到 `y = ±0.2 m`，接近边缘的初始恢复样本较少。
+
+### 7.10 yaw 初始化只覆盖 ±30°
+
+当前不是 ±60°。如果检测初始姿态或扰动可能达到更大角度，现有分布对大偏航恢复覆盖不足。PD 会给出饱和 yaw command，但 policy 未必学过该状态下稳定转身。
+
+### 7.11 训练与提交的 LiDAR 屏蔽实现不是完全同构
+
+训练可访问每条射线的世界落点，因此能按 `hit_y` 精确屏蔽当前走廊外射线；提交接口只有压平后的 extero 值，`solution.py` 无法执行同样的世界坐标判定。
+
+官方单跑道通常不会出现并行赛道干扰，因此实际差异可能很小，但仍应把“同一 checkpoint 在 Play 与提交适配器上的动作差异”作为回归测试，而不能只检查 576 维索引一致。
+
+### 7.12 没有 domain randomization
+
+质量、摩擦、执行器增益、COM 和外力 push 均关闭。这适合纯仿真评测对齐，但会让策略对模拟器参数变化更敏感。若最终目标包含真机，这套奖励与训练分布还不够。
+
+## 8. 建议的改进顺序
+
+不要先继续堆新奖励。建议按以下顺序验证：
+
+1. **先补指标。** 每回合记录 full-course success、越界率、各障碍通过率、每项 reward 的加权实际贡献、足尖最大 clearance、边缘恢复成功率。
+2. **再评估完赛奖励。** 如果局部指标提升而完成率不升，加入经过 `dt` 校正的一次性 goal bonus，并避免大到掩盖步态质量。
+3. **检查 alive/progress 比例。** 用停滞时间和终点时间判断是否需要降低 alive，不能只根据总 reward 调参。
+4. **验证落脚 gating。** 在视频和 debug log 中确认每个高台实际触发次数；若仍重复，改为空间 encounter ID 或基于机器人越过障碍尾缘 rearm。
+5. **做抬脚上限消融。** 至少比较 0.45、0.50、0.60 m 的通过率、速度、能耗和姿态，不要只看 reward。
+6. **扩展初始状态课程。** 先从 ±30° 稳定后逐步扩到 ±60°，同时逐步扩大 y，而不是一次把困难度全部拉满。
+7. **最后再调机械臂。** 根据 arm reward 的实际 episode contribution 判断是放松 COM damping，还是保留角动量约束。
+
+## 9. 关键实现位置
+
+- 任务和奖励权重：[`limx_solefoot_yg_tron2a_env_cfg.py`](exts/bipedal_locomotion/bipedal_locomotion/tasks/locomotion/robots/limx_solefoot_yg_tron2a_env_cfg.py)
+- 基础奖励：[`limx_base_env_cfg.py`](exts/bipedal_locomotion/bipedal_locomotion/tasks/locomotion/cfg/SF_TRON2A/limx_base_env_cfg.py)
+- 奖励实现：[`rewards.py`](exts/bipedal_locomotion/bipedal_locomotion/tasks/locomotion/mdp/rewards.py)
+- 地形分类与稀疏事件缩放：[`terrain_aware.py`](exts/bipedal_locomotion/bipedal_locomotion/tasks/locomotion/mdp/terrain_aware.py)
+- 落脚状态机：[`terrain_foot_placement.py`](exts/bipedal_locomotion/bipedal_locomotion/tasks/locomotion/mdp/terrain_foot_placement.py)
+- 地面时序估计：[`fairy96_ground.py`](exts/bipedal_locomotion/bipedal_locomotion/tasks/locomotion/mdp/fairy96_ground.py)
+- 走廊终止：[`terminations.py`](exts/bipedal_locomotion/bipedal_locomotion/tasks/locomotion/mdp/terminations.py)
+- 终点 PD：[`goal_velocity_command.py`](exts/bipedal_locomotion/bipedal_locomotion/tasks/locomotion/mdp/commands/goal_velocity_command.py)
+- 课程学习：[`curriculums.py`](exts/bipedal_locomotion/bipedal_locomotion/tasks/locomotion/mdp/curriculums.py)
+- 紧凑训练赛道：[`tron_camp_training_terrain.py`](training_terrain/tron_camp_training_terrain.py)
