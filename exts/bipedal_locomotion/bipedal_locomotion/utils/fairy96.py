@@ -14,6 +14,28 @@ COMPACT_HORIZONTAL_INDICES = tuple(range(90, 270, 5))
 COMPACT_LIDAR_DIM = len(COMPACT_VERTICAL_INDICES) * len(COMPACT_HORIZONTAL_INDICES)
 
 
+def mask_height_values_outside_corridor(
+    height_values: torch.Tensor,
+    ray_hits_w: torch.Tensor,
+    centerline_y: torch.Tensor,
+    half_width: float = 1.5,
+    invalid_value: float = 2.0,
+) -> torch.Tensor:
+    """Replace invalid or out-of-corridor ray values without changing their shape."""
+    if height_values.shape != ray_hits_w.shape[:-1]:
+        raise ValueError(
+            f"height values {tuple(height_values.shape)} do not match ray hits {tuple(ray_hits_w.shape)}"
+        )
+    if centerline_y.ndim != 1 or centerline_y.shape[0] != height_values.shape[0]:
+        raise ValueError(
+            f"expected one centerline per environment, got {tuple(centerline_y.shape)}"
+        )
+    finite_hit = torch.isfinite(ray_hits_w).all(dim=-1)
+    inside_corridor = torch.abs(ray_hits_w[..., 1] - centerline_y.unsqueeze(1)) <= half_width
+    keep = finite_hit & inside_corridor
+    return torch.where(keep, height_values, torch.full_like(height_values, invalid_value))
+
+
 def compact_fairy96_height_values(height_values: torch.Tensor) -> torch.Tensor:
     """Select 16 downward channels and 36 forward azimuths from a Fairy96 scan."""
     expected_dim = FAIRY96_CHANNELS * FAIRY96_HORIZONTAL_SAMPLES

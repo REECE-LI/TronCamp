@@ -106,8 +106,8 @@ def test_tron_camp_resets_root_above_raycast_terrain_height():
     train_block = train_block.split("class SFYG_TRON2A_TronCampEnvCfg_PLAY", 1)[0]
     keyboard_block = cfg_source.split("class SFYG_TRON2A_TronCampKeyboardEnvCfg_PLAY", 1)[1]
     assert "self.events.reset_robot_base.func = mdp.reset_root_state_on_terrain" in train_block
-    assert 'self.events.reset_robot_base.params["pose_range"]["x"] = (45.0, 60.0)' in train_block
-    assert 'self.events.reset_robot_base.params["pose_range"]["y"] = (-0.7, 0.7)' in train_block
+    assert 'self.events.reset_robot_base.params["pose_range"]["x"] = (0.0, 60.0)' in train_block
+    assert 'self.events.reset_robot_base.params["pose_range"]["y"] = (-0.2, 0.2)' in train_block
     assert 'self.events.reset_robot_base.params["pose_range"]["yaw"] = (-math.pi / 6, math.pi / 6)' in train_block
     assert "self.events.reset_robot_base.func = mdp.reset_root_state_on_terrain" in keyboard_block
 

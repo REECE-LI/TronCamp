@@ -128,6 +128,15 @@ def _enable_lidar_observations(self):
     self.scene.height_scanner.update_period = 0.1
 
 
+def _mask_lidar_to_tron_camp_corridor(self):
+    """Hide ray hits outside the scored corridor while preserving 576 inputs."""
+    for group_name in ("policy", "critic"):
+        heights = getattr(getattr(self.observations, group_name), "heights", None)
+        if heights is not None:
+            heights.params["corridor_half_width"] = 1.5
+            heights.params["invalid_value"] = 2.0
+
+
 def _enable_terrain_aware_swing_height_reward(self, max_height: float = 0.45):
     """Use one temporal Fairy96 ground estimator for base and swing clearance."""
     cache_params = {
@@ -220,6 +229,7 @@ def _configure_stair_task(self):
 
 def _configure_tron_camp_task(self):
     """Apply task semantics shared by TronCamp train and play."""
+    _mask_lidar_to_tron_camp_corridor(self)
     _enable_terrain_aware_swing_height_reward(self, max_height=0.60)
     _enable_terrain_aware_foot_placement_rewards(self)
     self.commands.base_velocity.heading_command = False

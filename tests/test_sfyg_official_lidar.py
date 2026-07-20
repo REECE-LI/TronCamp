@@ -65,6 +65,43 @@ def test_compactor_selects_distinct_official_vertical_channels():
     assert 180 in fairy96.COMPACT_HORIZONTAL_INDICES
 
 
+@pytest.mark.skipif(not FAIRY96_UTIL.is_file(), reason="Fairy96 corridor mask not implemented")
+def test_corridor_mask_preserves_shape_and_tracks_world_hit_y():
+    fairy96 = _load_module(FAIRY96_UTIL, "fairy96_corridor_module")
+    values = torch.arange(8, dtype=torch.float32).reshape(2, 4)
+    hits = torch.zeros(2, 4, 3)
+    hits[0, :, 1] = torch.tensor([-1.5, 1.5, 1.51, -1.51])
+    hits[1, :, 1] = torch.tensor([8.5, 11.5, 8.49, 11.51])
+    hits[1, 1, 0] = float("inf")
+
+    masked = fairy96.mask_height_values_outside_corridor(
+        values,
+        hits,
+        centerline_y=torch.tensor([0.0, 10.0]),
+        half_width=1.5,
+        invalid_value=2.0,
+    )
+
+    assert masked.shape == values.shape
+    torch.testing.assert_close(
+        masked,
+        torch.tensor([[0.0, 1.0, 2.0, 2.0], [4.0, 2.0, 2.0, 2.0]]),
+    )
+
+
+def test_only_tron_camp_enables_dynamic_corridor_mask():
+    source = SFYG_CFG.read_text()
+    stair_helper = source.split("def _configure_stair_task", 1)[1]
+    stair_helper = stair_helper.split("def _configure_tron_camp_task", 1)[0]
+    camp_helper = source.split("def _configure_tron_camp_task", 1)[1]
+    camp_helper = camp_helper.split("def _set_joint_obs_terms_to_controlled_joints", 1)[0]
+
+    assert "_mask_lidar_to_tron_camp_corridor(self)" not in stair_helper
+    assert "_mask_lidar_to_tron_camp_corridor(self)" in camp_helper
+    assert 'heights.params["corridor_half_width"] = 1.5' in source
+    assert 'heights.params["invalid_value"] = 2.0' in source
+
+
 @pytest.mark.skipif(not FAIRY96_UTIL.is_file(), reason="Fairy96 compactor not implemented")
 def test_training_and_submission_use_identical_lidar_indices():
     fairy96 = _load_module(FAIRY96_UTIL, "fairy96_index_module")
